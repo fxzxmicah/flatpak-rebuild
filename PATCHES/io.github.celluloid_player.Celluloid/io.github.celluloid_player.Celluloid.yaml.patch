@@ -1,18 +1,53 @@
 diff --git OLD/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml NEW/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml
-index 0c248a3..c6985b2 100644
+index 2a70b93..4ca8985 100644
 --- OLD/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml
 +++ NEW/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml
-@@ -43,6 +43,7 @@ modules:
+@@ -17,13 +17,24 @@ finish-args:
+   - --talk-name=org.gtk.vfs.*
+   - --env=LC_NUMERIC=C
+   - --env=YT_DLP_JS_RUNTIME=deno
++cleanup:
++  - /include
++  - /lib/cmake
++  - /lib/pkgconfig
++  - /share/aclocal
++  - /share/doc
++  - /share/gtk-doc
++  - /share/info
++  - /share/man
++  - /share/pkgconfig
++  - "*.a"
++  - "*.la"
++
+ modules:
+   - name: celluloid
+     buildsystem: meson
+     config-opts:
+       - --buildtype=release
+-    cleanup:
+-      - /share/man
+     sources:
+       - type: archive
+         url: https://github.com/celluloid-player/celluloid/releases/download/v0.30/celluloid-0.30.tar.xz
+@@ -40,13 +51,11 @@ modules:
+     modules:
+       - name: libmpv
+         cleanup:
+-          - /include
+-          - /lib/pkgconfig
++          - /bin
            - /share/applications
            - /share/bash-completion
-           - /share/doc
+-          - /share/doc
 +          - /share/fish
            - /share/icons
-           - /share/man
+-          - /share/man
            - /share/zsh
-@@ -66,60 +67,6 @@ modules:
-         modules:
-           - shared-modules/lua5.1/lua-5.1.5.json
+         buildsystem: meson
+         config-opts:
+@@ -96,65 +105,7 @@ modules:
+                   stable-only: true
+                   url-template: https://download.videolan.org/pub/videolan/libbluray/$version/libbluray-$version.tar.xz
  
 -          - name: libopenmpt
 -            config-opts:
@@ -59,8 +94,8 @@ index 0c248a3..c6985b2 100644
 -              - --enable-libopenmpt
 -            sources:
 -              - type: archive
--                url: https://ffmpeg.org/releases/ffmpeg-9.0.2.tar.xz
--                sha256: 8c3850283eb25fa026482078a04051e0be17347b09ef81a0849bec15a96e002e
+-                url: https://ffmpeg.org/releases/ffmpeg-9.1.tar.xz
+-                sha256: 1a4d394ae63d190a526cd052eb4415c156b5c5e2df37efab41a7de0b8fde2433
 -                x-checker-data:
 -                  type: anitya
 -                  project-id: 5405
@@ -69,5 +104,54 @@ index 0c248a3..c6985b2 100644
 -                  is-important: true
 -
            - name: libass
+-            cleanup:
+-              - /include
+-              - /lib/*.la
+-              - /lib/pkgconfig
+             config-opts:
+               - --disable-static
+             sources:
+@@ -175,10 +126,6 @@ modules:
+               - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
              cleanup:
-               - /include
+               - /bin
+-              - /include
+-              - /lib/pkgconfig
+-              - /share/man
+-              - /lib/cmake
+             sources:
+               - type: archive
+                 url: https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz
+@@ -195,9 +142,10 @@ modules:
+               - -Ddefault_library=shared
+             cleanup:
+               - /bin
+-              - /include
+-              - /lib/pkgconfig
+               - /lib/ladspa
++              - /lib/lv2
++              - /lib/vamp
++              - /share/ladspa
+             sources:
+               - type: archive
+                 url: https://breakfastquay.com/files/releases/rubberband-4.0.0.tar.bz2
+@@ -211,9 +159,6 @@ modules:
+           - name: mujs
+             cleanup:
+               - /bin
+-              - /include
+-              - /lib/pkgconfig
+-              - /lib/libmujs.a
+             no-autogen: true
+             make-args:
+               - release
+@@ -238,9 +183,6 @@ modules:
+ 
+           - name: libplacebo
+             buildsystem: meson
+-            cleanup:
+-              - /include
+-              - /lib/pkgconfig
+             sources:
+               - type: git
+                 url: https://github.com/haasn/libplacebo.git

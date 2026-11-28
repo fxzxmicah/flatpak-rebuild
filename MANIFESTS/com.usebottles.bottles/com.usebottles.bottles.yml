@@ -49,10 +49,15 @@ add-extensions:
 cleanup:
   - /include
   - /lib/pkgconfig
+  - /lib/cmake
+  - /share/aclocal
   - /share/doc
   - /share/gir-1.0
+  - /share/gtk-doc
+  - /share/info
   - /share/man
   - /share/pkgconfig
+  - /share/vala
   - '*.la'
   - '*.a'
 
@@ -63,6 +68,8 @@ cleanup-commands:
 modules:
   # Eagle modules
   - name: yara
+    cleanup:
+      - /bin
     buildsystem: autotools
     config-opts:
       - "--disable-static"
@@ -149,6 +156,8 @@ modules:
   - name: ImageMagick
     cleanup:
       - /bin/*-config
+      - /share/applications
+      - /share/icons
     config-opts:
       - --disable-static
       - --disable-docs

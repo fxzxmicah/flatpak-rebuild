@@ -1,0 +1,88 @@
+diff --git a/configure.ac b/configure.ac
+index 6f05453..1c59d8d 100644
+--- a/configure.ac
++++ b/configure.ac
+@@ -2083,6 +2083,17 @@ fi
+ 
+ dnl **** Platform-specific checks ****
+ 
++wine_binary=wine
++case "$host_os,$HOST_ARCH,$PE_ARCHS" in
++  linux*,x86_64,i386) ;;
++  linux*,x86_64,*) wine_binary=wine64 ;;
++esac
++if test "$wine_binary" != wine
++then
++  WINE_IGNORE_FILE(loader/wine)
++  WINELOADER_PROGRAMS="$wine_binary"
++fi
++
+ case $host_os in
+   linux*)
+     if test $HOST_ARCH != unknown
+@@ -2094,7 +2105,8 @@ esac
+ 
+ if test "$wine_use_preloader" = "yes"
+ then
+-  WINELOADER_PROGRAMS="$WINELOADER_PROGRAMS wine-preloader"
++  test "$wine_binary" = wine || WINE_IGNORE_FILE(loader/wine-preloader)
++  WINELOADER_PROGRAMS="$WINELOADER_PROGRAMS $wine_binary-preloader"
+   AC_DEFINE(HAVE_WINE_PRELOADER, 1, [Define to 1 if the Wine preloader is being used.])
+ fi
+ 
+diff --git a/dlls/ntdll/unix/loader.c b/dlls/ntdll/unix/loader.c
+index b981480..92c5fde 100644
+--- a/dlls/ntdll/unix/loader.c
++++ b/dlls/ntdll/unix/loader.c
+@@ -391,6 +391,8 @@ static void init_paths(void)
+     {
+ #if defined(__APPLE__) && defined(__aarch64__)
+         wineloader = build_path( build_dir, "loader/wine.app/Contents/MacOS/wine" );
++#elif defined(_WIN64)
++        wineloader = build_path( build_dir, "loader/wine64" );
+ #else
+         wineloader = build_path( build_dir, "loader/wine" );
+ #endif
+@@ -403,6 +405,8 @@ static void init_paths(void)
+         data_dir = build_relative_path( dll_dir, LIBDIR "/wine", DATADIR "/wine" );
+ #if defined(__APPLE__) && defined(__aarch64__)
+         wineloader = build_path( ntdll_dir, "wine.app/Contents/MacOS/wine" );
++#elif defined(_WIN64)
++        wineloader = build_path( ntdll_dir, "wine64" );
+ #else
+         wineloader = build_path( ntdll_dir, "wine" );
+ #endif
+@@ -435,10 +439,17 @@ char *get_alternate_wineloader( WORD machine )
+         machine = get_alt_machine( current_machine );
+     }
+ 
++#ifdef _WIN64
+     if (!build_dir)
+         asprintf( &ret, "%s%s/wine", dll_dir, get_so_dir( machine ));
+     else if (alt_build_dir)
+         asprintf( &ret, "%s/loader/wine", alt_build_dir );
++#else
++    if (!build_dir)
++        asprintf( &ret, "%s%s/wine64", dll_dir, get_so_dir( machine ));
++    else if (alt_build_dir)
++        asprintf( &ret, "%s/loader/wine64", alt_build_dir );
++#endif
+ 
+     return ret;
+ }
+diff --git a/loader/Makefile.in b/loader/Makefile.in
+index 687d54a..720402b 100644
+--- a/loader/Makefile.in
++++ b/loader/Makefile.in
+@@ -25,3 +25,11 @@ wine_app_CODESIGN_FLAGS = -s "$(CODESIGN_IDENTITY)" -f --entitlements $(srcdir)/
+ wine_preloader_OBJS = preloader.o preloader_mac.o
+ wine_preloader_DEPS = $(WINELOADER_DEPENDS)
+ wine_preloader_LDFLAGS = $(WINEPRELOADER_LDFLAGS)
++
++wine64_OBJS = main.o
++wine64_DEPS = $(WINELOADER_DEPENDS)
++wine64_LDFLAGS = $(WINELOADER_LDFLAGS) $(LDEXECFLAGS) $(PTHREAD_LIBS)
++
++wine64_preloader_OBJS = preloader.o preloader_mac.o
++wine64_preloader_DEPS = $(WINELOADER_DEPENDS)
++wine64_preloader_LDFLAGS = $(WINEPRELOADER_LDFLAGS)

@@ -37,12 +37,18 @@
         "--disable-static"
       ],
       "cleanup": [
+        "/bin",
         "/include",
+        "/lib/cmake",
         "/lib/pkgconfig",
+        "/share/aclocal",
+        "/share/doc",
+        "/share/gtk-doc",
+        "/share/info",
         "/share/man",
+        "/share/pkgconfig",
         "*.a",
-        "*.la",
-        "/bin"
+        "*.la"
       ],
       "sources": [
         {
@@ -55,12 +61,18 @@
     {
       "name": "libpcap",
       "cleanup": [
+        "/bin",
         "/include",
+        "/lib/cmake",
         "/lib/pkgconfig",
+        "/share/aclocal",
+        "/share/doc",
+        "/share/gtk-doc",
+        "/share/info",
         "/share/man",
+        "/share/pkgconfig",
         "*.a",
-        "*.la",
-        "/bin"
+        "*.la"
       ],
       "sources": [
         {
@@ -76,13 +88,18 @@
         "--disable-static"
       ],
       "cleanup": [
-        "/include",
-        "/lib/pkgconfig",
-        "/share/man",
-        "*.a",
-        "*.la",
         "/bin",
-        "/share/doc"
+        "/include",
+        "/lib/cmake",
+        "/lib/pkgconfig",
+        "/share/aclocal",
+        "/share/doc",
+        "/share/gtk-doc",
+        "/share/info",
+        "/share/man",
+        "/share/pkgconfig",
+        "*.a",
+        "*.la"
       ],
       "sources": [
         {

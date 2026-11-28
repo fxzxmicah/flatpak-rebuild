@@ -37,12 +37,18 @@
         "--disable-static"
       ],
       "cleanup": [
+        "/bin",
         "/include",
+        "/lib/cmake",
         "/lib/pkgconfig",
+        "/share/aclocal",
+        "/share/doc",
+        "/share/gtk-doc",
+        "/share/info",
         "/share/man",
+        "/share/pkgconfig",
         "*.a",
-        "*.la",
-        "/bin"
+        "*.la"
       ],
       "sources": [
         {
@@ -55,12 +61,18 @@
     {
       "name": "libpcap",
       "cleanup": [
+        "/bin",
         "/include",
+        "/lib/cmake",
         "/lib/pkgconfig",
+        "/share/aclocal",
+        "/share/doc",
+        "/share/gtk-doc",
+        "/share/info",
         "/share/man",
+        "/share/pkgconfig",
         "*.a",
-        "*.la",
-        "/bin"
+        "*.la"
       ],
       "sources": [
         {
@@ -76,13 +88,18 @@
         "--disable-static"
       ],
       "cleanup": [
-        "/include",
-        "/lib/pkgconfig",
-        "/share/man",
-        "*.a",
-        "*.la",
         "/bin",
-        "/share/doc"
+        "/include",
+        "/lib/cmake",
+        "/lib/pkgconfig",
+        "/share/aclocal",
+        "/share/doc",
+        "/share/gtk-doc",
+        "/share/info",
+        "/share/man",
+        "/share/pkgconfig",
+        "*.a",
+        "*.la"
       ],
       "sources": [
         {
@@ -118,6 +135,12 @@
         {
           "type": "patch",
           "path": "flatpak-sources.patch"
+        },
+        {
+          "type": "file",
+          "path": "wow64-loader.patch",
+          "dest": "wine-tkg-git/wine-tkg-patches/proton-tkg-specific/proton_eac",
+          "dest-filename": "wow64_loader_hack.patch"
         },
         {
           "type": "file",
