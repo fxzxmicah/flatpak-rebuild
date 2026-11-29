@@ -1,5 +1,5 @@
 diff --git OLD/app.zen_browser.zen/app.zen_browser.zen.yml NEW/app.zen_browser.zen/app.zen_browser.zen.yml
-index 15c24e2..50a13d8 100644
+index 15c24e2..5e9ddfc 100644
 --- OLD/app.zen_browser.zen/app.zen_browser.zen.yml
 +++ NEW/app.zen_browser.zen/app.zen_browser.zen.yml
 @@ -1,16 +1,15 @@
@@ -21,7 +21,7 @@ index 15c24e2..50a13d8 100644
    - --share=ipc
    - --share=network
    - --socket=pulseaudio
-@@ -21,12 +20,10 @@ finish-args:
+@@ -21,17 +20,22 @@ finish-args:
    - --persist=.zen
    - --env=DICPATH=/usr/share/hunspell
    - --filesystem=xdg-download:rw
@@ -35,3 +35,32 @@ index 15c24e2..50a13d8 100644
    - --talk-name=org.a11y.Bus
    - --talk-name=org.gtk.vfs.*
    - --own-name=org.mpris.MediaPlayer2.firefox.*
+   - --own-name=org.mozilla.zen.*
+ cleanup:
++  - /lib/*.so
++  - /bin/canberra-*
++  - /bin/pcsc-*
++  - /lib/krb5/plugins/*/test.so
++  - /share/metainfo/*pcsclite*.xml
++  - /zen/update*
++  - /zen/icons
+   - /include
+   - /lib/pkgconfig
+   - /share/pkgconfig
+@@ -43,6 +47,7 @@ cleanup:
+   - /share/man
+   - '*.la'
+   - '*.a'
++
+ modules:
+   - name: zen_browser
+     buildsystem: simple
+@@ -51,7 +56,7 @@ modules:
+       - mkdir -p /app/etc/zen
+ 
+       - install -Dm0755 metadata/launch-script.sh ${FLATPAK_DEST}/bin/launch-script.sh
+-      - install -Dm0644 metadata/policies.json ${FLATPAK_DEST}/bin/distribution/policies.json
++      - install -Dm0644 metadata/policies.json ${FLATPAK_DEST}/zen/distribution/policies.json
+       - install -Dm0644 metadata/icons/${FLATPAK_ID}.svg ${FLATPAK_DEST}/share/icons/hicolor/scalable/apps/${FLATPAK_ID}.svg
+       - install -Dm0644 metadata/${FLATPAK_ID}.metainfo.xml ${FLATPAK_DEST}/share/metainfo/${FLATPAK_ID}.metainfo.xml
+       - install -Dm0644 metadata/${FLATPAK_ID}.desktop ${FLATPAK_DEST}/share/applications/${FLATPAK_ID}.desktop

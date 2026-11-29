@@ -1,0 +1,60 @@
+diff --git NEW/io.github.celluloid_player.Celluloid/mujs-soname.patch NEW/io.github.celluloid_player.Celluloid/mujs-soname.patch
+new file mode 100644
+index 0000000..0c46207
+--- /dev/null
++++ NEW/io.github.celluloid_player.Celluloid/mujs-soname.patch
+@@ -0,0 +1,54 @@
++diff --git a/Makefile b/Makefile
++index 36a0980..5f05b81 100644
++--- a/Makefile
+++++ b/Makefile
++@@ -4,10 +4,12 @@
++ 
++ default: build/debug/mujs build/debug/mujs-pp
++ 
++-CFLAGS = -std=c99 -pedantic -Wall -Wextra -Wno-unused-parameter
+++CFLAGS += -std=c99 -pedantic -Wall -Wextra -Wno-unused-parameter
++ 
++ OPTIM = -O3
++ 
+++SOVERSION = 3
+++
++ prefix = /usr/local
++ bindir = $(prefix)/bin
++ incdir = $(prefix)/include
++@@ -90,7 +92,7 @@ build/undefined/mujs: main.c one.c $(SRCS) $(HDRS)
++ 
++ build/debug/libmujs.$(SO): one.c $(SRCS) $(HDRS)
++ 	@mkdir -p $(@D)
++-	$(CC) $(CFLAGS) -g -fPIC -shared -o $@ one.c -lm
+++	$(CC) $(CPPFLAGS) $(CFLAGS) -g -fPIC -shared $(LDFLAGS) -Wl,-soname,libmujs.$(SO).$(SOVERSION) -o $@ one.c -lm
++ build/debug/libmujs.o: one.c $(SRCS) $(HDRS)
++ 	@mkdir -p $(@D)
++ 	$(CC) $(CFLAGS) -g -c -o $@ one.c
++@@ -103,7 +105,7 @@ build/debug/mujs-pp: pp.c build/debug/libmujs.o
++ 
++ build/release/libmujs.$(SO): one.c $(SRCS) $(HDRS)
++ 	@mkdir -p $(@D)
++-	$(CC) $(CFLAGS) $(OPTIM) -fPIC -shared -o $@ one.c -lm
+++	$(CC) $(CPPFLAGS) $(CFLAGS) $(OPTIM) -fPIC -shared $(LDFLAGS) -Wl,-soname,libmujs.$(SO).$(SOVERSION) -o $@ one.c -lm
++ build/release/libmujs.o: one.c $(SRCS) $(HDRS)
++ 	@mkdir -p $(@D)
++ 	$(CC) $(CFLAGS) $(OPTIM) -c -o $@ one.c
++@@ -137,7 +139,8 @@ install-static: install-common build/release/libmujs.a
++ 	install -m 644 build/release/libmujs.a $(DESTDIR)$(libdir)
++ 
++ install-shared: install-common build/release/libmujs.$(SO)
++-	install -m 755 build/release/libmujs.$(SO) $(DESTDIR)$(libdir)
+++	install -m 755 build/release/libmujs.$(SO) $(DESTDIR)$(libdir)/libmujs.$(SO).$(SOVERSION)
+++	ln -sf libmujs.$(SO).$(SOVERSION) $(DESTDIR)$(libdir)/libmujs.$(SO)
++ 
++ install: install-static
++ 
++@@ -148,6 +151,7 @@ uninstall:
++ 	rm -f $(DESTDIR)$(libdir)/pkgconfig/mujs.pc
++ 	rm -f $(DESTDIR)$(libdir)/libmujs.a
++ 	rm -f $(DESTDIR)$(libdir)/libmujs.$(SO)
+++	rm -f $(DESTDIR)$(libdir)/libmujs.$(SO).$(SOVERSION)
++ 
++ tarball:
++ 	git archive --format=zip --prefix=mujs-$(VERSION)/ HEAD > mujs-$(VERSION).zip

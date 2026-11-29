@@ -1,12 +1,13 @@
 diff --git OLD/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml NEW/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml
-index 2a70b93..4ca8985 100644
+index 2a70b93..7eac769 100644
 --- OLD/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml
 +++ NEW/io.github.celluloid_player.Celluloid/io.github.celluloid_player.Celluloid.yaml
-@@ -17,13 +17,24 @@ finish-args:
+@@ -17,13 +17,25 @@ finish-args:
    - --talk-name=org.gtk.vfs.*
    - --env=LC_NUMERIC=C
    - --env=YT_DLP_JS_RUNTIME=deno
 +cleanup:
++  - /lib/*.so
 +  - /include
 +  - /lib/cmake
 +  - /lib/pkgconfig
@@ -29,13 +30,13 @@ index 2a70b93..4ca8985 100644
      sources:
        - type: archive
          url: https://github.com/celluloid-player/celluloid/releases/download/v0.30/celluloid-0.30.tar.xz
-@@ -40,13 +51,11 @@ modules:
+@@ -40,17 +52,17 @@ modules:
      modules:
        - name: libmpv
          cleanup:
 -          - /include
 -          - /lib/pkgconfig
-+          - /bin
++          - /share/metainfo
            - /share/applications
            - /share/bash-completion
 -          - /share/doc
@@ -45,7 +46,13 @@ index 2a70b93..4ca8985 100644
            - /share/zsh
          buildsystem: meson
          config-opts:
-@@ -96,65 +105,7 @@ modules:
+           - -Dlibmpv=true
++          - -Dcplayer=false
++          - -Dmanpage-build=disabled
+           - -Dbuild-date=false
+           - -Dalsa=disabled
+           - -Dlua=enabled
+@@ -96,65 +108,7 @@ modules:
                    stable-only: true
                    url-template: https://download.videolan.org/pub/videolan/libbluray/$version/libbluray-$version.tar.xz
  
@@ -111,10 +118,14 @@ index 2a70b93..4ca8985 100644
              config-opts:
                - --disable-static
              sources:
-@@ -175,10 +126,6 @@ modules:
+@@ -172,13 +126,8 @@ modules:
+             config-opts:
+               - -DCMAKE_BUILD_TYPE=Release
+               - -DBUILD_STATIC=0
++              - -DBUILD_BINARY=OFF
                - -DCMAKE_POLICY_VERSION_MINIMUM=3.5
-             cleanup:
-               - /bin
+-            cleanup:
+-              - /bin
 -              - /include
 -              - /lib/pkgconfig
 -              - /share/man
@@ -122,20 +133,25 @@ index 2a70b93..4ca8985 100644
              sources:
                - type: archive
                  url: https://www.freedesktop.org/software/uchardet/releases/uchardet-0.0.8.tar.xz
-@@ -195,9 +142,10 @@ modules:
+@@ -193,11 +142,12 @@ modules:
+             buildsystem: meson
+             config-opts:
                - -Ddefault_library=shared
-             cleanup:
-               - /bin
+-            cleanup:
+-              - /bin
 -              - /include
 -              - /lib/pkgconfig
-               - /lib/ladspa
-+              - /lib/lv2
-+              - /lib/vamp
-+              - /share/ladspa
+-              - /lib/ladspa
++              - -Dcmdline=disabled
++              - -Djni=disabled
++              - -Dladspa=disabled
++              - -Dlv2=disabled
++              - -Dvamp=disabled
++              - -Dtests=disabled
              sources:
                - type: archive
                  url: https://breakfastquay.com/files/releases/rubberband-4.0.0.tar.bz2
-@@ -211,9 +159,6 @@ modules:
+@@ -211,9 +161,6 @@ modules:
            - name: mujs
              cleanup:
                - /bin
@@ -145,13 +161,24 @@ index 2a70b93..4ca8985 100644
              no-autogen: true
              make-args:
                - release
-@@ -238,9 +183,6 @@ modules:
+@@ -229,6 +176,8 @@ modules:
+                 x-checker-data:
+                   type: git
+                   tag-pattern: ^([\d.]+)$
++              - type: patch
++                path: mujs-soname.patch
+               - type: file
+                 url: https://www.unicode.org/Public/16.0.0/ucd/UnicodeData.txt
+                 sha256: ff58e5823bd095166564a006e47d111130813dcf8bf234ef79fa51a870edb48f
+@@ -238,9 +187,8 @@ modules:
  
            - name: libplacebo
              buildsystem: meson
 -            cleanup:
 -              - /include
 -              - /lib/pkgconfig
++            config-opts:
++              - -Ddemos=false
              sources:
                - type: git
                  url: https://github.com/haasn/libplacebo.git

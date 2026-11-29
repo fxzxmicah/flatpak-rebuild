@@ -21,7 +21,7 @@
         "cp -a CL/. \"${FLATPAK_DEST}/include/CL/\""
       ],
       "cleanup": [
-        "/include/CL"
+        "/include"
       ],
       "sources": [
         {
@@ -90,6 +90,7 @@
       "cleanup": [
         "/bin",
         "/include",
+        "/lib/udev",
         "/lib/cmake",
         "/lib/pkgconfig",
         "/share/aclocal",
@@ -99,7 +100,9 @@
         "/share/man",
         "/share/pkgconfig",
         "*.a",
-        "*.la"
+        "*.la",
+        "/lib/libgphoto2/print-*",
+        "/share/libgphoto2_port/*/vcamera"
       ],
       "sources": [
         {
@@ -174,6 +177,7 @@
   ],
   "metadata": "metadata",
   "cleanup": [
+    "/lib/*.so",
     "/share/man",
     "/share/applications"
   ]

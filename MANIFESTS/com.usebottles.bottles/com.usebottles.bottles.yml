@@ -47,6 +47,7 @@ add-extensions:
     autodelete: false
 
 cleanup:
+  - /lib/*.so
   - /include
   - /lib/pkgconfig
   - /lib/cmake
