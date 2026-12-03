@@ -141,6 +141,12 @@
         },
         {
           "type": "file",
+          "path": "mapped-filename.patch",
+          "dest": "wine-tkg-git/wine-tkg-patches/hotfixes/GetMappedFileName",
+          "dest-filename": "Return_nt_filename_and_resolve_DOS_drive_path.mypatch"
+        },
+        {
+          "type": "file",
           "path": "flatpak.cfg",
           "dest": "wine-tkg-git"
         },

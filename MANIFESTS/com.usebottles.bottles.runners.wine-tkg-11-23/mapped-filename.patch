@@ -1,0 +1,125 @@
+diff --git a/dlls/ntdll/unix/virtual.c b/dlls/ntdll/unix/virtual.c
+index b2df50a..66c95fc 100644
+--- a/dlls/ntdll/unix/virtual.c
++++ b/dlls/ntdll/unix/virtual.c
+@@ -6004,34 +6004,103 @@ static NTSTATUS get_working_set_ex( HANDLE process, LPCVOID addr,
+     return STATUS_SUCCESS;
+ }
+ 
++static unsigned int query_drive_symlink( WCHAR *path, UNICODE_STRING *target )
++{
++    UNICODE_STRING name = { 6 * sizeof(WCHAR), 6 * sizeof(WCHAR), path };
++    OBJECT_ATTRIBUTES attr;
++    unsigned int status;
++    ULONG size;
++    HANDLE handle;
++    WCHAR *buffer;
++
++    InitializeObjectAttributes( &attr, &name, OBJ_CASE_INSENSITIVE, NULL, NULL );
++    if ((status = NtOpenSymbolicLinkObject( &handle, SYMBOLIC_LINK_QUERY, &attr ))) return status;
++    if ((status = NtQuerySymbolicLinkObject( handle, target, &size )) == STATUS_BUFFER_TOO_SMALL)
++    {
++        if (size > 0xfffe) status = STATUS_NAME_TOO_LONG;
++        else if (!(buffer = malloc( size ))) status = STATUS_NO_MEMORY;
++        else
++        {
++            target->Buffer = buffer;
++            target->MaximumLength = size;
++            status = NtQuerySymbolicLinkObject( handle, target, NULL );
++        }
++    }
++    NtClose( handle );
++    return status;
++}
++
+ static unsigned int get_memory_section_name( HANDLE process, LPCVOID addr,
+                                              MEMORY_SECTION_NAME *info, SIZE_T len, SIZE_T *ret_len )
+ {
++    WCHAR path_buffer[MAX_PATH], drive_buffer[MAX_PATH], *path = path_buffer, *buffer;
++    UNICODE_STRING target = { 0, sizeof(drive_buffer), drive_buffer };
++    SIZE_T size = sizeof(path_buffer), path_len, name_len, skip = 0;
+     unsigned int status;
+ 
+     if (!info) return STATUS_ACCESS_VIOLATION;
+ 
+-    SERVER_START_REQ( get_mapping_filename )
++    for (;;)
+     {
+-        req->process = wine_server_obj_handle( process );
+-        req->addr = wine_server_client_ptr( addr );
+-        if (len > sizeof(*info) + sizeof(WCHAR))
+-            wine_server_set_reply( req, info + 1, len - sizeof(*info) - sizeof(WCHAR) );
+-        status = wine_server_call( req );
+-        if (!status || status == STATUS_BUFFER_OVERFLOW)
++        SERVER_START_REQ( get_mapping_filename )
+         {
+-            if (ret_len) *ret_len = sizeof(*info) + reply->len + sizeof(WCHAR);
+-            if (len < sizeof(*info)) status = STATUS_INFO_LENGTH_MISMATCH;
+-            if (!status)
+-            {
+-                info->SectionFileName.Buffer = (WCHAR *)(info + 1);
+-                info->SectionFileName.Length = reply->len;
+-                info->SectionFileName.MaximumLength = reply->len + sizeof(WCHAR);
+-                info->SectionFileName.Buffer[reply->len / sizeof(WCHAR)] = 0;
+-            }
++            req->process = wine_server_obj_handle( process );
++            req->addr = wine_server_client_ptr( addr );
++            wine_server_set_reply( req, path, size );
++            status = wine_server_call( req );
++            path_len = reply->len;
++        }
++        SERVER_END_REQ;
++        if (status != STATUS_BUFFER_OVERFLOW) break;
++        if (path_len > 0xfffe)
++        {
++            status = STATUS_NAME_TOO_LONG;
++            break;
++        }
++        if (!(buffer = malloc( path_len )))
++        {
++            status = STATUS_NO_MEMORY;
++            break;
+         }
++        if (path != path_buffer) free( path );
++        path = buffer;
++        size = path_len;
+     }
+-    SERVER_END_REQ;
++    if (status) goto done;
++
++    if (path_len >= 6 * sizeof(WCHAR) && path[0] == '\\' && path[1] == '?' &&
++        path[2] == '?' && path[3] == '\\' &&
++        ((path[4] >= 'A' && path[4] <= 'Z') || (path[4] >= 'a' && path[4] <= 'z')) && path[5] == ':')
++    {
++        if ((status = query_drive_symlink( path, &target ))) goto done;
++        skip = 6;
++    }
++
++    name_len = target.Length + path_len - skip * sizeof(WCHAR);
++    if (name_len > 0xfffe - sizeof(WCHAR))
++    {
++        status = STATUS_NAME_TOO_LONG;
++        goto done;
++    }
++    size = sizeof(*info) + name_len + sizeof(WCHAR);
++    if (ret_len) *ret_len = size;
++    if (len < sizeof(*info)) status = STATUS_INFO_LENGTH_MISMATCH;
++    else if (len < size) status = STATUS_BUFFER_OVERFLOW;
++    else
++    {
++        WCHAR *name = (WCHAR *)(info + 1);
++
++        memcpy( name, target.Buffer, target.Length );
++        memcpy( name + target.Length / sizeof(WCHAR), path + skip, path_len - skip * sizeof(WCHAR) );
++        name[name_len / sizeof(WCHAR)] = 0;
++        info->SectionFileName.Buffer = name;
++        info->SectionFileName.Length = name_len;
++        info->SectionFileName.MaximumLength = name_len + sizeof(WCHAR);
++    }
++
++done:
++    if (target.Buffer != drive_buffer) free( target.Buffer );
++    if (path != path_buffer) free( path );
+     return status;
+ }
+ 
