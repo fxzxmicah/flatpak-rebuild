@@ -46,6 +46,9 @@
     {
       "name": "firefox",
       "buildsystem": "simple",
+      "build-options": {
+        "cxxflags": "-fno-exceptions"
+      },
       "build-commands": [
         "chmod +x build-tools/cbindgen",
         "./mach build",
