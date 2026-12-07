@@ -4,7 +4,7 @@ buildsystem: meson
 sources:
   - type: git
     url: https://github.com/fxzxzyra/bottles-slim
-    commit: 15c4f4850264bddbc7c1a38566d6cda6c14dcb39
+    commit: 842abf0ebba966883f050214aed0b03acd5f91d4
     x-checker-data:
       type: git
       is-main-source: true
