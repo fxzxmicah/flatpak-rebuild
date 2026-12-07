@@ -47,7 +47,11 @@
       "name": "firefox",
       "buildsystem": "simple",
       "build-options": {
-        "cxxflags": "-fno-exceptions"
+        "cxxflags": "-fno-exceptions",
+        "env": {
+          "MOZBUILD_STATE_PATH": "/run/build/firefox/.mozbuild",
+          "MACH_BUILD_PYTHON_NATIVE_PACKAGE_SOURCE": "none"
+        }
       },
       "build-commands": [
         "chmod +x build-tools/cbindgen",
