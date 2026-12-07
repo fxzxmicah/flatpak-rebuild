@@ -5940,10 +5940,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..7ce9517
+index 0000000..d644f5b
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,590 @@
+@@ -0,0 +1,593 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -5960,6 +5960,8 @@ index 0000000..7ce9517
 +    const stream = NetUtil.newChannel({
 +      uri,
 +      loadUsingSystemPrincipal: true,
++      // Missing resources are expected for this existence probe.
++      contentPolicyType: Ci.nsIContentPolicy.TYPE_FETCH,
 +    }).open();
 +    stream.close();
 +  } catch (error) {
@@ -5979,6 +5981,7 @@ index 0000000..7ce9517
 +  const stream = NetUtil.newChannel({
 +    uri: "resource://gre/modules/BrowserUtils.sys.mjs",
 +    loadUsingSystemPrincipal: true,
++    contentPolicyType: Ci.nsIContentPolicy.TYPE_FETCH,
 +  }).open();
 +  Assert.ok(stream.available() > 0, "Ordinary packaged modules are readable");
 +  stream.close();

@@ -63,7 +63,7 @@
       ],
       "run-tests": true,
       "test-commands": [
-        "./mach xpcshell-test --sequential --debugger=gdb --debugger-args=\"--batch --return-child-result -ex 'set debuginfod enabled off' -ex run -ex 'thread apply all bt 20'\" browser/components/tests/unit/test_downstream_features.js",
+        "./mach xpcshell-test --sequential browser/components/tests/unit/test_downstream_features.js",
         "./mach mochitest --headless browser/components/preferences/tests/browser_downstream_features.js"
       ],
       "sources": [
