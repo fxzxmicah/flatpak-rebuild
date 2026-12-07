@@ -5940,10 +5940,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..d644f5b
+index 0000000..8c1457d
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,593 @@
+@@ -0,0 +1,596 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -6165,7 +6165,10 @@ index 0000000..d644f5b
 +      },
 +    }, Services.tm.currentThread);
 +  });
-+  Assert.ok(record.getNextAddrAsString(), "The system resolver still returns a localhost address");
++  Assert.ok(
++    record.QueryInterface(Ci.nsIDNSAddrRecord).getNextAddrAsString(),
++    "The system resolver still returns a localhost address"
++  );
 +});
 +
 +add_task(async function test_migration_offers_only_retained_data() {
