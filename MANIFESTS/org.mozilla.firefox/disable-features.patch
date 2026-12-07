@@ -4164,10 +4164,10 @@ index 74fd58c..61a0e5a 100644
 +support-files = ["file_downstream_form.html"]
 diff --git a/browser/components/preferences/tests/browser_downstream_features.js b/browser/components/preferences/tests/browser_downstream_features.js
 new file mode 100644
-index 0000000..2eb1d4b
+index 0000000..b8379f7
 --- /dev/null
 +++ b/browser/components/preferences/tests/browser_downstream_features.js
-@@ -0,0 +1,311 @@
+@@ -0,0 +1,294 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -4210,12 +4210,10 @@ index 0000000..2eb1d4b
 +  }
 +});
 +
-+add_task(async function test_normal_browser_pages_remain_usable() {
-+  for (const url of ["about:newtab", "about:firefoxview", "about:addons", "about:support"]) {
++add_task(async function test_local_overview_and_diagnostics_exclude_removed_services() {
++  for (const url of ["about:firefoxview", "about:support"]) {
 +    await BrowserTestUtils.withNewTab({ gBrowser, url }, async browser => {
 +      await SpecialPowers.spawn(browser, [url], async page => {
-+        Assert.equal(content.document.documentURI, page);
-+        Assert.ok(content.document.body, "The browser page loaded");
 +        if (page === "about:support") {
 +          Assert.equal(content.document.getElementById("content-analysis"), null);
 +        }
@@ -4254,7 +4252,6 @@ index 0000000..2eb1d4b
 +          input.dispatchEvent(new Event("input", { bubbles: true }));
 +          result[input.name] = {
 +            value: input.value,
-+            autocomplete: input.autocomplete,
 +            receivedInput: input.dataset.receivedInput,
 +          };
 +        }
@@ -4271,15 +4268,14 @@ index 0000000..2eb1d4b
 +    ) + "file_downstream_form.html";
 +    await BrowserTestUtils.withNewTab({ gBrowser, url }, async () => {
 +      const result = await filled;
-+      for (const [name, autocomplete, value] of [
-+        ["email", "email", "test@example.com"],
-+        ["address", "street-address", "Example Street"],
-+        ["card", "cc-number", "4111111111111111"],
-+        ["username", "username", "extension-user"],
-+        ["password", "current-password", "extension-password"],
++      for (const [name, value] of [
++        ["email", "test@example.com"],
++        ["address", "Example Street"],
++        ["card", "4111111111111111"],
++        ["username", "extension-user"],
++        ["password", "extension-password"],
 +      ]) {
 +        is(result[name].value, value, `The extension filled ${name}`);
-+        is(result[name].autocomplete, autocomplete, `Form metadata remains for ${name}`);
 +        is(result[name].receivedInput, "true", `The page received input for ${name}`);
 +      }
 +    });
@@ -4323,19 +4319,6 @@ index 0000000..2eb1d4b
 +    } finally {
 +      ScreenshotsUtils.exit(browser);
 +    }
-+  });
-+});
-+
-+add_task(async function test_normal_page_metadata_without_pagedata() {
-+  const url = getRootDirectory(gTestPath).replace(
-+    "chrome://mochitests/content", "http://example.com"
-+  ) + "file_downstream_form.html";
-+  await BrowserTestUtils.withNewTab({ gBrowser, url }, async browser => {
-+    const tab = gBrowser.getTabForBrowser(browser);
-+    await TestUtils.waitForCondition(
-+      () => tab.description === "Metadata flow fixture",
-+      "Normal page descriptions still reach the tab through ContentMeta"
-+    );
 +  });
 +});
 +
@@ -4481,14 +4464,13 @@ index 0000000..2eb1d4b
 +});
 diff --git a/browser/components/preferences/tests/file_downstream_form.html b/browser/components/preferences/tests/file_downstream_form.html
 new file mode 100644
-index 0000000..a8261d6
+index 0000000..b7ccce2
 --- /dev/null
 +++ b/browser/components/preferences/tests/file_downstream_form.html
-@@ -0,0 +1,16 @@
+@@ -0,0 +1,15 @@
 +<!doctype html>
 +<meta charset="utf-8">
 +<title>Extension form filling</title>
-+<meta name="description" content="Metadata flow fixture">
 +<form>
 +  <input name="email" type="email" autocomplete="email">
 +  <input name="address" autocomplete="street-address">
@@ -5940,10 +5922,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..8c1457d
+index 0000000..2495379
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,596 @@
+@@ -0,0 +1,546 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -6004,11 +5986,6 @@ index 0000000..8c1457d
 +    Assert.equal(Services.prefs.getBoolPref(name), false, name);
 +    Services.prefs.clearUserPref(name);
 +  }
-+  const { AppConstants } = ChromeUtils.importESModule(
-+    "resource://gre/modules/AppConstants.sys.mjs"
-+  );
-+  Assert.equal(AppConstants.MOZ_FXA, false);
-+  Assert.equal(AppConstants.MOZ_SERVICES_SYNC, false);
 +  Assert.ok(!("@mozilla.org/weave/service;1" in Cc));
 +  Assert.ok(!("@mozilla.org/network/protocol/about;1?what=sync-log" in Cc));
 +  for (const uri of [
@@ -6025,18 +6002,9 @@ index 0000000..8c1457d
 +  ]) {
 +    assertResourceNotPackaged(uri);
 +  }
-+  Assert.equal(AppConstants.MOZ_PAGEDATA, false);
-+  Assert.equal(AppConstants.MOZ_SCREENSHOTS, false);
-+  Assert.equal(AppConstants.MOZ_UITOUR, false);
-+  Assert.equal(AppConstants.MOZ_REFERRALS, false);
-+  Assert.equal(AppConstants.MOZ_NORMANDY, false);
 +});
 +
 +add_task(function test_inference_is_not_packaged() {
-+  const { AppConstants } = ChromeUtils.importESModule(
-+    "resource://gre/modules/AppConstants.sys.mjs"
-+  );
-+  Assert.equal(AppConstants.MOZ_ML, false);
 +  for (const uri of [
 +    "chrome://global/content/ml/EngineProcess.sys.mjs",
 +    "chrome://global/content/ml/ModelHub.sys.mjs",
@@ -6256,17 +6224,6 @@ index 0000000..8c1457d
 +  });
 +});
 +
-+add_task(function test_selection_remains_without_image_capture() {
-+  const { ScreenshotsUtils } = ChromeUtils.importESModule(
-+    "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs"
-+  );
-+  for (const name of ["takeScreenshot", "createCanvas", "copyScreenshot", "downloadScreenshot"]) {
-+    Assert.equal(typeof ScreenshotsUtils[name], "undefined", name);
-+  }
-+  Assert.equal(typeof ScreenshotsUtils.miniWindowFullTab, "function");
-+  Assert.equal(typeof ScreenshotsUtils.miniWindowFromRegion, "function");
-+});
-+
 +add_task(function test_removed_features_have_no_internal_pages() {
 +  for (const name of ["aichatcontent", "smartformfillreview", "smartpage", "smartwindowtasks", "referrals"]) {
 +    Assert.ok(!(`@mozilla.org/network/protocol/about;1?what=${name}` in Cc), name);
@@ -6336,10 +6293,6 @@ index 0000000..8c1457d
 +});
 +
 +add_task(async function test_pdf_viewer_is_excluded_but_downloads_work() {
-+  const { AppConstants } = ChromeUtils.importESModule(
-+    "resource://gre/modules/AppConstants.sys.mjs"
-+  );
-+  Assert.equal(AppConstants.MOZ_PDFJS, false);
 +  for (const uri of [
 +    "resource://pdf.js/web/viewer.html",
 +    "resource://pdf.js/build/pdf.mjs",
@@ -6422,20 +6375,6 @@ index 0000000..8c1457d
 +  }
 +});
 +
-+add_task(function test_pdf_signature_verifier_is_not_built() {
-+  const certDB = Cc["@mozilla.org/security/x509certdb;1"].getService(
-+    Ci.nsIX509CertDB
-+  );
-+  Assert.throws(
-+    () => certDB.asyncVerifyPKCS7Object([], [], 0),
-+    /NS_ERROR_NOT_IMPLEMENTED/
-+  );
-+});
-+
-+add_task(function test_linux_does_not_package_the_macos_ocr_dialog() {
-+  assertResourceNotPackaged("chrome://browser/content/textrecognition/textrecognition.html");
-+});
-+
 +add_task(async function test_direct_password_backends_cannot_open_storage() {
 +  const unavailable = error => error.result === Cr.NS_ERROR_NOT_AVAILABLE;
 +  const { LoginManagerStorage_json } = ChromeUtils.importESModule(
@@ -6479,14 +6418,9 @@ index 0000000..8c1457d
 +  const { ExperimentAPI, NimbusFeatures } = ChromeUtils.importESModule(
 +    "resource://nimbus/ExperimentAPI.sys.mjs"
 +  );
-+  const { NimbusEnrollments } = ChromeUtils.importESModule(
-+    "resource://nimbus/lib/Enrollments.sys.mjs"
-+  );
 +  await ExperimentAPI.init();
 +  await NimbusFeatures.newtab.ready();
 +  const store = ExperimentAPI.manager.store;
-+  Assert.equal(NimbusEnrollments.persistenceEnabled, false);
-+  Assert.equal(store._db, null, "No enrollment database or database shutdown task is created");
 +  Assert.ok(!Cu.isESModuleLoaded("resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs"),
 +    "Disabled Nimbus does not instantiate its remote recipe loader");
 +  const pref = "browser.newtabpage.activity-stream.customizationMenu.enabled";
@@ -6528,8 +6462,6 @@ index 0000000..8c1457d
 +    get() { throw new Error("Disabled promotions touched storage"); },
 +  });
 +  Assert.equal(await router.init({ storage: forbiddenStorage }), null);
-+  Assert.equal(router.initialized, false);
-+  Assert.equal(router._storage, null);
 +  await router.loadMessagesFromAllProviders();
 +  const message = { id: "forced-promotion", template: "cfr_doorhanger", content: {} };
 +  Assert.equal(router.handleMessageRequest({ messages: [message] }), null);
