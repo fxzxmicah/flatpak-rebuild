@@ -4164,7 +4164,7 @@ index 74fd58c..61a0e5a 100644
 +support-files = ["file_downstream_form.html"]
 diff --git a/browser/components/preferences/tests/browser_downstream_features.js b/browser/components/preferences/tests/browser_downstream_features.js
 new file mode 100644
-index 0000000..b8379f7
+index 0000000..1a60e1c
 --- /dev/null
 +++ b/browser/components/preferences/tests/browser_downstream_features.js
 @@ -0,0 +1,294 @@
@@ -4342,7 +4342,7 @@ index 0000000..b8379f7
 +          false,
 +          event => event.target.id === "share-panel"
 +        );
-+        SharePageAction.togglePanel({ button: 0, target: button });
++        EventUtils.synthesizeMouseAtCenter(button, {});
 +        const panel = document.getElementById("share-panel");
 +        try {
 +          await shown;
@@ -5922,10 +5922,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..2495379
+index 0000000..e4d415c
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,546 @@
+@@ -0,0 +1,547 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -5959,7 +5959,6 @@ index 0000000..2495379
 +}
 +
 +add_setup(function () {
-+  do_get_profile();
 +  const stream = NetUtil.newChannel({
 +    uri: "resource://gre/modules/BrowserUtils.sys.mjs",
 +    loadUsingSystemPrincipal: true,
@@ -6424,7 +6423,8 @@ index 0000000..2495379
 +  Assert.ok(!Cu.isESModuleLoaded("resource://nimbus/lib/RemoteSettingsExperimentLoader.sys.mjs"),
 +    "Disabled Nimbus does not instantiate its remote recipe loader");
 +  const pref = "browser.newtabpage.activity-stream.customizationMenu.enabled";
-+  const expected = Services.prefs.getBoolPref(pref);
++  const expected = true;
++  Services.prefs.setBoolPref(pref, expected);
 +  const previous = store._data;
 +  store._data = {
 +    cached: {
@@ -6450,6 +6450,7 @@ index 0000000..2495379
 +    Assert.throws(() => ExperimentAPI.manager._enroll({}, "branch", "test"), /enrollment is disabled/);
 +  } finally {
 +    store._data = previous;
++    Services.prefs.clearUserPref(pref);
 +  }
 +});
 +
@@ -6473,16 +6474,15 @@ index 0000000..2495379
 +  router.uninit();
 +});
 diff --git a/browser/components/tests/unit/xpcshell.toml b/browser/components/tests/unit/xpcshell.toml
-index 7d7592d..bc0f240 100644
+index 7d7592d..24d6a21 100644
 --- a/browser/components/tests/unit/xpcshell.toml
 +++ b/browser/components/tests/unit/xpcshell.toml
-@@ -61,3 +61,6 @@ run-if = [
+@@ -61,3 +61,5 @@ run-if = [
  ]
  
  ["test_startupTelemetry_launchOnLoginState.js"]
 +
 +["test_downstream_features.js"]
-+head = ""
 diff --git a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
 index 6405921..7333897 100644
 --- a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
