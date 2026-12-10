@@ -2778,7 +2778,7 @@ index 32c38f4..de1ebf9 100644
    }
  }
 diff --git a/browser/components/moz.build b/browser/components/moz.build
-index f9ac509..26fe33e 100644
+index f9ac509..d087aa5 100644
 --- a/browser/components/moz.build
 +++ b/browser/components/moz.build
 @@ -25,11 +25,9 @@ DIRS += [
@@ -2862,7 +2862,7 @@ index f9ac509..26fe33e 100644
      "ProfileDataUpgrader.sys.mjs",
      "ReinstallCheck.sys.mjs",
      "StartupTelemetry.sys.mjs",
-@@ -146,3 +132,26 @@ if CONFIG["MOZ_UPDATER"]:
+@@ -146,3 +132,27 @@ if CONFIG["MOZ_UPDATER"]:
  MARIONETTE_MANIFESTS += ["tests/marionette/manifest.toml"]
  
  XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell.toml"]
@@ -2883,7 +2883,8 @@ index f9ac509..26fe33e 100644
 +if CONFIG["MOZ_PAGEDATA"]:
 +    DIRS += ["pagedata"]
 +
-+FINAL_TARGET_PP_FILES["moz-src"].browser.components += [
++# moz-src resolves from dist/bin, independent of the browser DIST_SUBDIR.
++OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components += [
 +    "DesktopActorRegistry.sys.mjs",
 +]
 +
@@ -5050,7 +5051,7 @@ index a2f6ce1..2dbd826 100644
          content/browser/screenshots/overlayHelpers.mjs
  
 diff --git a/browser/components/screenshots/moz.build b/browser/components/screenshots/moz.build
-index 11f9236..df35c18 100644
+index 11f9236..09e69c2 100644
 --- a/browser/components/screenshots/moz.build
 +++ b/browser/components/screenshots/moz.build
 @@ -6,7 +6,6 @@ MOZ_SRC_FILES += [
@@ -5075,7 +5076,7 @@ index 11f9236..df35c18 100644
 +    ]
 +
 +# The page selection overlay is shared with Mini Window; image capture is optional.
-+FINAL_TARGET_PP_FILES["moz-src"].browser.components.screenshots += [
++OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.screenshots += [
 +    "ScreenshotsUtils.sys.mjs",
  ]
 diff --git a/browser/components/screenshots/screenshots-buttons.js b/browser/components/screenshots/screenshots-buttons.js
@@ -5435,7 +5436,7 @@ index 5c05e78..3318176 100644
      content/browser/sharing/mail.svg                             (content/mail.svg)
      content/browser/sharing/qr-code.svg                          (content/qr-code.svg)
 diff --git a/browser/components/sharing/moz.build b/browser/components/sharing/moz.build
-index 4142c42..7a417d4 100644
+index 4142c42..47f462f 100644
 --- a/browser/components/sharing/moz.build
 +++ b/browser/components/sharing/moz.build
 @@ -7,15 +7,17 @@ BROWSER_CHROME_MANIFESTS += ["tests/browser/browser.toml"]
@@ -5455,7 +5456,7 @@ index 4142c42..7a417d4 100644
  with Files("**"):
      BUG_COMPONENT = ("Firefox", "Sharing")
 +
-+FINAL_TARGET_PP_FILES["moz-src"].browser.components.sharing += [
++OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.sharing += [
 +    "SharePageAction.sys.mjs",
 +    "SharingUtils.sys.mjs",
 +]
@@ -5922,10 +5923,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..e4d415c
+index 0000000..a92b876
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,547 @@
+@@ -0,0 +1,555 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -5959,13 +5960,21 @@ index 0000000..e4d415c
 +}
 +
 +add_setup(function () {
-+  const stream = NetUtil.newChannel({
-+    uri: "resource://gre/modules/BrowserUtils.sys.mjs",
-+    loadUsingSystemPrincipal: true,
-+    contentPolicyType: Ci.nsIContentPolicy.TYPE_FETCH,
-+  }).open();
-+  Assert.ok(stream.available() > 0, "Ordinary packaged modules are readable");
-+  stream.close();
++  for (const uri of [
++    "resource://gre/modules/BrowserUtils.sys.mjs",
++    "moz-src:///browser/components/DesktopActorRegistry.sys.mjs",
++    "moz-src:///browser/components/sharing/SharePageAction.sys.mjs",
++    "moz-src:///browser/components/sharing/SharingUtils.sys.mjs",
++    "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
++  ]) {
++    const stream = NetUtil.newChannel({
++      uri,
++      loadUsingSystemPrincipal: true,
++      contentPolicyType: Ci.nsIContentPolicy.TYPE_FETCH,
++    }).open();
++    Assert.ok(stream.available() > 0, `Packaged module is readable: ${uri}`);
++    stream.close();
++  }
 +});
 +
 +add_task(function test_disabled_features_cannot_be_reenabled() {
