@@ -16,7 +16,6 @@ ac_add_options --disable-ml
 ac_add_options --disable-pagedata
 ac_add_options --disable-pdfjs
 ac_add_options --disable-contentanalysis
-ac_add_options --disable-screenshots
 ac_add_options --disable-uitour
 ac_add_options --disable-browser-referrals
 ac_add_options --disable-mozilla-accounts

@@ -117,72 +117,6 @@ index 5e13194..4e7e44b 100644
          win.openTrustedLinkIn("about:preferences#sync", "tab");
          break;
        case "FetchContentBlockingEvents": {
-diff --git a/browser/actors/ScreenshotsComponentChild.sys.mjs b/browser/actors/ScreenshotsComponentChild.sys.mjs
-index 4dbeafe..92ff49c 100644
---- a/browser/actors/ScreenshotsComponentChild.sys.mjs
-+++ b/browser/actors/ScreenshotsComponentChild.sys.mjs
-@@ -138,12 +138,14 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
-       case "Screenshots:Close":
-         this.requestCancelScreenshot(event.detail.reason);
-         break;
-+#ifdef MOZ_SCREENSHOTS
-       case "Screenshots:Copy":
-         this.requestCopyScreenshot(event.detail.region);
-         break;
-       case "Screenshots:Download":
-         this.requestDownloadScreenshot(event.detail.region);
-         break;
-+#endif
-       case "Screenshots:MiniWindow": {
-         this.sendAsyncMessage("Screenshots:MiniWindowCropSelection", {
-           region: event.detail.region,
-@@ -193,17 +195,20 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
-    *
-    * @param {object} region The region dimensions of the screenshot to be copied
-    */
-+#ifdef MOZ_SCREENSHOTS
-   requestCopyScreenshot(region) {
-     region.devicePixelRatio = this.contentWindow.devicePixelRatio;
-     this.sendAsyncMessage("Screenshots:CopyScreenshot", { region });
-     this.endScreenshotsOverlay({ doNotResetMethods: true });
-   }
-+#endif
- 
-   /**
-    * Send a request to download the screenshots
-    *
-    * @param {object} region The region dimensions of the screenshot to be downloaded
-    */
-+#ifdef MOZ_SCREENSHOTS
-   requestDownloadScreenshot(region) {
-     region.devicePixelRatio = this.contentWindow.devicePixelRatio;
-     this.sendAsyncMessage("Screenshots:DownloadScreenshot", {
-@@ -212,6 +217,7 @@ export class ScreenshotsComponentChild extends JSWindowActorChild {
-     });
-     this.endScreenshotsOverlay({ doNotResetMethods: true });
-   }
-+#endif
- 
-   getDocumentTitle() {
-     return this.document.title;
-diff --git a/browser/actors/moz.build b/browser/actors/moz.build
-index 04f4e98..10b5c69 100644
---- a/browser/actors/moz.build
-+++ b/browser/actors/moz.build
-@@ -132,7 +132,6 @@ FINAL_TARGET_FILES.actors += [
-     "PromptParent.sys.mjs",
-     "RefreshBlockerChild.sys.mjs",
-     "RefreshBlockerParent.sys.mjs",
--    "ScreenshotsComponentChild.sys.mjs",
-     "SearchSERPTelemetryChild.sys.mjs",
-     "SearchSERPTelemetryParent.sys.mjs",
-     "SpeechDispatcherChild.sys.mjs",
-@@ -147,3 +146,5 @@ FINAL_TARGET_FILES.actors += [
- BROWSER_CHROME_MANIFESTS += [
-     "test/browser/browser.toml",
- ]
-+
-+FINAL_TARGET_PP_FILES.actors += ["ScreenshotsComponentChild.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
 index aa07213..d3a16c3 100644
 --- a/browser/app/profile/firefox.js
@@ -720,10 +654,10 @@ index 7e42773..b39a1a6 100644
            ? "launch_secondary_profile_all_profiles"
            : "launch_secondary_profile",
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
-index 01ae38c..3530e5f 100644
+index 01ae38c..dbbf94b 100644
 --- a/browser/base/content/browser-sets.inc.xhtml
 +++ b/browser/base/content/browser-sets.inc.xhtml
-@@ -107,12 +107,16 @@
+@@ -107,9 +107,11 @@
      <command id="Tools:Downloads" />
      <command id="Tools:Addons" />
      <command id="cmd_openUnifiedExtensionsPanel" />
@@ -734,13 +668,8 @@ index 01ae38c..3530e5f 100644
 +#endif
      <command id="Tools:Sanitize" />
      <command id="Tools:PrivateBrowsing" />
-+#ifdef MOZ_SCREENSHOTS
      <command id="Browser:Screenshot" />
-+#endif
-     <command id="History:UndoCloseTab" data-l10n-args='{"tabCount": 1}' />
-     <command id="History:UndoCloseWindow" />
-     <command id="History:RestoreLastClosedTabOrWindowOrSession" />
-@@ -303,6 +307,7 @@
+@@ -303,6 +305,7 @@
      <key id="key_stop_mac" modifiers="accel" data-l10n-id="nav-stop-shortcut" command="Browser:Stop"/>
  #endif
  
@@ -748,7 +677,7 @@ index 01ae38c..3530e5f 100644
      <key id="viewGenaiChatSidebarKb"
           data-l10n-id="ai-chatbot-sidebar-shortcut"
  #ifdef XP_MACOSX
-@@ -311,6 +316,7 @@
+@@ -311,6 +314,7 @@
           modifiers="accel,alt"
  #endif
           />
@@ -756,18 +685,8 @@ index 01ae38c..3530e5f 100644
      <key id="viewOpenTabsSidebarKb"
           data-l10n-id="open-tabs-sidebar-shortcut2"
  #ifdef XP_MACOSX
-@@ -351,7 +357,9 @@
- 
-     <key id="key_privatebrowsing" command="Tools:PrivateBrowsing" data-l10n-id="private-browsing-shortcut"
-          modifiers="accel,shift" reserved="true"/>
-+#ifdef MOZ_SCREENSHOTS
-     <key id="key_screenshot" data-l10n-id="screenshot-shortcut" command="Browser:Screenshot" modifiers="accel,shift"/>
-+#endif
-     <key id="key_searchTabs" data-l10n-id="search-tabs-shortcut" command="Browser:SearchTabs" modifiers="accel,shift"/>
-     <key id="key_sanitize" command="Tools:Sanitize" keycode="VK_DELETE" modifiers="accel,shift"/>
- #ifdef XP_MACOSX
 diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
-index cd16207..dc206ad 100644
+index cd16207..d5c7cb6 100644
 --- a/browser/base/content/browser-sets.js
 +++ b/browser/base/content/browser-sets.js
 @@ -22,7 +22,7 @@ document.addEventListener(
@@ -801,18 +720,7 @@ index cd16207..dc206ad 100644
              break;
            case "Tools:ChatsHistory":
              FirefoxViewHandler.openTab("chats");
-@@ -333,7 +337,9 @@ document.addEventListener(
-             OpenBrowserWindow({ private: true });
-             break;
-           case "Browser:Screenshot":
--            ScreenshotsUtils.notify(window, "Shortcut");
-+            if (AppConstants.MOZ_SCREENSHOTS) {
-+              ScreenshotsUtils.notify(window, "Shortcut");
-+            }
-             break;
-           case "History:UndoCloseTab":
-             SessionWindowUI.undoCloseTab(window);
-@@ -385,10 +391,16 @@ document.addEventListener(
+@@ -385,10 +389,16 @@ document.addEventListener(
            BookmarkingUI.toggleBookmarksToolbar("shortcut");
            break;
          case "viewGenaiChatSidebarKb": {
@@ -1208,7 +1116,7 @@ index a24b4da..1d08993 100644
          default:
            throw new Error(`Missing case for #${element.id}`);
 diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
-index 243667f..66ad62f 100644
+index 243667f..664d2db 100644
 --- a/browser/base/content/nsContextMenu.sys.mjs
 +++ b/browser/base/content/nsContextMenu.sys.mjs
 @@ -528,7 +528,7 @@ export class nsContextMenu {
@@ -1287,46 +1195,7 @@ index 243667f..66ad62f 100644
    }
  
    initViewSourceItems() {
-@@ -1404,18 +1410,24 @@ export class nsContextMenu {
-     }
-   }
- 
--  shouldShowTakeScreenshot() {
--    let shouldShow =
--      lazy.ScreenshotsUtils.screenshotsEnabled &&
-+  canSelectPageRegion() {
-+    return (
-       this.inTabBrowser &&
-       !this.onTextInput &&
-       !this.onLink &&
-       !this.onPlainTextLink &&
-       !this.onAudio &&
-       !this.onEditable &&
--      !this.onPassword;
-+      !this.onPassword
-+    );
-+  }
- 
--    return shouldShow;
-+  shouldShowTakeScreenshot() {
-+    return (
-+      AppConstants.MOZ_SCREENSHOTS &&
-+      lazy.ScreenshotsUtils.screenshotsEnabled &&
-+      this.canSelectPageRegion()
-+    );
-   }
- 
-   initScreenshotItem() {
-@@ -1428,7 +1440,7 @@ export class nsContextMenu {
-       "context-use-mini-window"
-     );
-     let showMiniWindow =
--      shouldShow &&
-+      this.canSelectPageRegion() &&
-       Services.prefs.getBoolPref("browser.mini-window.enabled", false) &&
-       !this.document.documentElement.hasAttribute("mini-window");
-     this.showItem(miniWindowItem, showMiniWindow);
-@@ -2801,7 +2813,8 @@ export class nsContextMenu {
+@@ -2801,7 +2807,8 @@ export class nsContextMenu {
      const translateSelectionItem = this.document.getElementById(
        "context-translate-selection"
      );
@@ -2278,20 +2147,6 @@ index ad02510..30ddc17 100644
      let formHistoryDBPath = PathUtils.join(profilePath, "formhistory.sqlite");
      let formHistorySize = await BackupResource.getFileSize(formHistoryDBPath);
  
-diff --git a/browser/components/contentanalysis/content/ContentAnalysis.sys.mjs b/browser/components/contentanalysis/content/ContentAnalysis.sys.mjs
-index 2d45f07..778bc64 100644
---- a/browser/components/contentanalysis/content/ContentAnalysis.sys.mjs
-+++ b/browser/components/contentanalysis/content/ContentAnalysis.sys.mjs
-@@ -150,6 +150,9 @@ export const ContentAnalysis = {
-    * @param {Window} window - The window to monitor
-    */
-   initialize(window) {
-+    if (!Services.prefs.getBoolPref("browser.contentanalysis.enabled", false)) {
-+      return;
-+    }
-     if (!this.contentAnalysis.isActive) {
-       this.uninitialize();
-       return;
 diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
 index 0908641..fb866b1 100644
 --- a/browser/components/customizableui/CustomizableUI.sys.mjs
@@ -2384,6 +2239,33 @@ index fb77346..0c2fdb7 100644
      button.hidden = hidden;
      separator.hidden = hidden;
    },
+diff --git a/browser/components/downloads/DownloadsCommon.sys.mjs b/browser/components/downloads/DownloadsCommon.sys.mjs
+index a29e00a..362c68c 100644
+--- a/browser/components/downloads/DownloadsCommon.sys.mjs
++++ b/browser/components/downloads/DownloadsCommon.sys.mjs
+@@ -331,8 +331,10 @@ export var DownloadsCommon = {
+       // confirmBlock handles telemetry, content analysis response,
+       // file removal, and sets `deleted`.
+       await download.confirmBlock();
++#ifdef MOZ_CONTENT_ANALYSIS
+     } else if (download.error?.becauseBlockedByContentAnalysis) {
+       await download.respondToContentAnalysisWarnWithBlock();
++#endif
+     }
+     await download.finalize(true);
+   },
+@@ -361,9 +363,11 @@ export var DownloadsCommon = {
+       await list.remove(download);
+     }
+     await download.manuallyRemoveData();
++#ifdef MOZ_CONTENT_ANALYSIS
+     if (download.error?.becauseBlockedByContentAnalysis) {
+       await download.respondToContentAnalysisWarnWithBlock();
+     }
++#endif
+     if (clearHistoryOnDelete < 2) {
+       lazy.DownloadHistory.updateMetaData(download).catch(console.error);
+     }
 diff --git a/browser/components/downloads/DownloadsViewableInternally.sys.mjs b/browser/components/downloads/DownloadsViewableInternally.sys.mjs
 index 6b508b7..8f33e9b 100644
 --- a/browser/components/downloads/DownloadsViewableInternally.sys.mjs
@@ -2405,24 +2287,39 @@ index 6b508b7..8f33e9b 100644
        managedElsewhere: true,
      },
    ],
+diff --git a/browser/components/downloads/moz.build b/browser/components/downloads/moz.build
+index d3546b5..793aa8f 100644
+--- a/browser/components/downloads/moz.build
++++ b/browser/components/downloads/moz.build
+@@ -8,7 +8,6 @@ with Files("*"):
+ JAR_MANIFESTS += ["jar.mn"]
+ 
+ MOZ_SRC_FILES += [
+-    "DownloadsCommon.sys.mjs",
+     "DownloadSpamProtection.sys.mjs",
+     "DownloadsTaskbar.sys.mjs",
+     "DownloadsViewableInternally.sys.mjs",
+@@ -26,3 +25,7 @@ with Files("**"):
+ XPCSHELL_TESTS_MANIFESTS += ["test/unit/xpcshell.toml"]
+ BROWSER_CHROME_MANIFESTS += ["test/browser/browser.toml"]
+ MOCHITEST_CHROME_MANIFESTS += ["test/chrome/chrome.toml"]
++
++OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.downloads += [
++    "DownloadsCommon.sys.mjs",
++]
 diff --git a/browser/components/enterprisepolicies/Policies.sys.mjs b/browser/components/enterprisepolicies/Policies.sys.mjs
-index 65602a3..afd97e2 100644
+index 65602a3..a4a8cd5 100644
 --- a/browser/components/enterprisepolicies/Policies.sys.mjs
 +++ b/browser/components/enterprisepolicies/Policies.sys.mjs
-@@ -754,8 +754,12 @@ export var Policies = {
+@@ -754,6 +754,7 @@ export var Policies = {
      // Queried directly by ContextualIdentityService.sys.mjs
    },
  
 +#ifdef MOZ_CONTENT_ANALYSIS
    ContentAnalysis: {
      onBeforeAddons(manager, param) {
-+      if (!AppConstants.MOZ_CONTENT_ANALYSIS) {
-+        return;
-+      }
        // For security reasons, all of the Content Analysis related prefs should be locked in
-       // this method, even if the values aren't specified in Enterprise Policies.
-       lazy.PoliciesUtils.setPrefIfPresentAndLock(
-@@ -930,6 +934,7 @@ export var Policies = {
+@@ -930,6 +931,7 @@ export var Policies = {
        );
      },
    },
@@ -2430,17 +2327,23 @@ index 65602a3..afd97e2 100644
  
    Cookies: {
      onBeforeUIStartup(manager, param) {
-@@ -1139,6 +1144,9 @@ export var Policies = {
+@@ -1137,6 +1139,7 @@ export var Policies = {
+     },
+   },
  
++#ifdef MOZ_PDFJS
    DisableBuiltinPDFViewer: {
      onBeforeAddons(manager, param) {
-+      if (!AppConstants.MOZ_PDFJS) {
-+        return;
-+      }
        const policies = Services.policies.getActivePolicies();
-       if (
-         policies.Handlers?.mimeTypes?.["application/pdf"] ||
-@@ -1560,6 +1568,13 @@ export var Policies = {
+@@ -1177,6 +1180,7 @@ export var Policies = {
+       );
+     },
+   },
++#endif
+ 
+   DisabledCiphers: {
+     onBeforeAddons(manager, param) {
+@@ -1560,6 +1564,13 @@ export var Policies = {
  
    DNSOverHTTPS: {
      onBeforeAddons(manager, param) {
@@ -2454,16 +2357,22 @@ index 65602a3..afd97e2 100644
        if ("Enabled" in param) {
          let mode = param.Enabled ? 2 : 5;
          // Fallback only matters if DOH is enabled.
-@@ -2673,6 +2688,9 @@ export var Policies = {
+@@ -2671,6 +2682,7 @@ export var Policies = {
+     },
+   },
  
++#ifdef MOZ_PDFJS
    PDFjs: {
      onBeforeAddons(manager, param) {
-+      if (!AppConstants.MOZ_PDFJS) {
-+        return;
-+      }
        if ("Enabled" in param) {
-         lazy.PoliciesUtils.setAndLockPref("pdfjs.disabled", !param.Enabled);
+@@ -2684,6 +2696,7 @@ export var Policies = {
        }
+     },
+   },
++#endif
+ 
+   Permissions: {
+     onBeforeUIStartup(manager, param) {
 diff --git a/browser/components/enterprisepolicies/moz.build b/browser/components/enterprisepolicies/moz.build
 index 07e861b..80c82db 100644
 --- a/browser/components/enterprisepolicies/moz.build
@@ -2494,7 +2403,7 @@ index ddf54b4..058fb01 100644
 +
 +EXTRA_PP_JS_MODULES.policies += ["policies-schema.json"]
 diff --git a/browser/components/enterprisepolicies/schemas/policies-schema.json b/browser/components/enterprisepolicies/schemas/policies-schema.json
-index bda1e73..0c82e6e 100644
+index bda1e73..f4c885c 100644
 --- a/browser/components/enterprisepolicies/schemas/policies-schema.json
 +++ b/browser/components/enterprisepolicies/schemas/policies-schema.json
 @@ -805,6 +805,7 @@
@@ -2512,6 +2421,38 @@ index bda1e73..0c82e6e 100644
 +#endif
  
      "Cookies": {
+       "type": "object",
+@@ -1229,6 +1231,7 @@
+       "examples": [true]
+     },
+ 
++#ifdef MOZ_PDFJS
+     "DisableBuiltinPDFViewer": {
+       "type": "boolean",
+       "x-category": "Printing",
+@@ -1241,6 +1244,7 @@
+       "description": "Disable the built in PDF viewer.",
+       "examples": [true]
+     },
++#endif
+ 
+     "DisabledCiphers": {
+       "type": "object",
+@@ -3180,6 +3184,7 @@
+       "items": { "$ref": "#/definitions/origin" }
+     },
+ 
++#ifdef MOZ_PDFJS
+     "PDFjs": {
+       "type": "object",
+       "x-category": "Printing",
+@@ -3205,6 +3210,7 @@
+         }
+       }
+     },
++#endif
+ 
+     "Permissions": {
        "type": "object",
 diff --git a/browser/components/firefoxview/firefoxview.html b/browser/components/firefoxview/firefoxview.html
 index a3ce067..50b2e46 100644
@@ -2996,17 +2937,21 @@ index 53043c1..5e512b5 100644
        } else {
          PlacesCommandHook.showPlacesOrganizer("History");
 diff --git a/browser/components/preferences/config/LegacyPaneMappings.mjs b/browser/components/preferences/config/LegacyPaneMappings.mjs
-index e0c4e79..5b2e76a 100644
+index e0c4e79..e46c598 100644
 --- a/browser/components/preferences/config/LegacyPaneMappings.mjs
 +++ b/browser/components/preferences/config/LegacyPaneMappings.mjs
-@@ -19,7 +19,6 @@ export const LEGACY_PANE_MAPPINGS = new Map([
+@@ -19,10 +19,9 @@ export const LEGACY_PANE_MAPPINGS = new Map([
      "privacy-trackingprotection",
      { category: "privacy", subcategory: "etpStatus" },
    ],
 -  ["privacy-doh", { category: "privacy", subcategory: "dnsOverHttps" }],
    ["search-firefoxSuggest", { category: "search", subcategory: "locationBar" }],
  
-   ["general", { category: "sync" }],
+-  ["general", { category: "sync" }],
++  ["general", { category: "general" }],
+   ["general-layout", { category: "appearance", subcategory: "layout" }],
+   [
+     "general-update-box-group",
 @@ -74,17 +73,17 @@ export const LEGACY_PANE_MAPPINGS = new Map([
    ["privacy-reports", { category: "permissionsData", subcategory: "reports" }],
    ["privacy-privacy-segmentation", { category: "privacy" }],
@@ -3584,10 +3529,10 @@ index 57dad70..62af203 100644
     content/browser/preferences/dialogs/vpnSiteRule.js
     content/browser/preferences/dialogs/vpnSiteRule.css
 diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
-index 9eb310a..832f4e3 100644
+index 9eb310a..9d52904 100644
 --- a/browser/components/preferences/jar.mn
 +++ b/browser/components/preferences/jar.mn
-@@ -3,18 +3,21 @@
+@@ -3,20 +3,22 @@
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
  browser.jar:
@@ -3609,9 +3554,11 @@ index 9eb310a..832f4e3 100644
     content/browser/preferences/fxaPairDevice.js
 +#endif
     content/browser/preferences/findInPage.js
-    content/browser/preferences/more-from-mozilla-qr-code-simple.svg
+-   content/browser/preferences/more-from-mozilla-qr-code-simple.svg
     content/browser/preferences/browser-layout-horizontal.svg
-@@ -24,18 +27,16 @@ browser.jar:
+    content/browser/preferences/browser-layout-vertical.svg
+    content/browser/preferences/web-appearance-dark.svg
+@@ -24,32 +26,28 @@ browser.jar:
     content/browser/preferences/etp-toggle-promo.svg
     content/browser/preferences/etp-advanced-banner.svg
     content/browser/preferences/spell-check-promo.svg
@@ -3632,7 +3579,9 @@ index 9eb310a..832f4e3 100644
     content/browser/preferences/config/default-browser.mjs               (config/default-browser.mjs)
     content/browser/preferences/config/downloads.mjs                     (config/downloads.mjs)
     content/browser/preferences/config/passwords-autofill.mjs            (config/passwords-autofill.mjs)
-@@ -45,11 +46,10 @@ browser.jar:
+-   content/browser/preferences/config/block-ai-confirmation-dialog.css  (config/block-ai-confirmation-dialog.css)
+    content/browser/preferences/config/home-startup.mjs                  (config/home-startup.mjs)
+    content/browser/preferences/config/languages.mjs                     (config/languages.mjs)
     content/browser/preferences/config/permissions-data.mjs              (config/permissions-data.mjs)
     content/browser/preferences/config/notifications.mjs                 (config/notifications.mjs)
     content/browser/preferences/config/notification-permissions.mjs      (config/notification-permissions.mjs)
@@ -3646,7 +3595,7 @@ index 9eb310a..832f4e3 100644
     content/browser/preferences/config/SettingGroupManager.mjs           (config/SettingGroupManager.mjs)
     content/browser/preferences/config/SettingPaneManager.mjs            (config/SettingPaneManager.mjs)
     content/browser/preferences/widgets/browser-language-restart-message.mjs          (widgets/browser-language-restart-message/browser-language-restart-message.mjs)
-@@ -68,10 +68,15 @@ browser.jar:
+@@ -68,9 +66,11 @@ browser.jar:
     content/browser/preferences/widgets/setting-pane.css                 (widgets/setting-pane/setting-pane.css)
     content/browser/preferences/widgets/security-privacy-card.mjs        (widgets/security-privacy/security-privacy-card/security-privacy-card.mjs)
     content/browser/preferences/widgets/security-privacy-card.css        (widgets/security-privacy/security-privacy-card/security-privacy-card.css)
@@ -3658,10 +3607,6 @@ index 9eb310a..832f4e3 100644
     content/browser/preferences/widgets/update-information.mjs          (widgets/update-information/update-information.mjs)
     content/browser/preferences/widgets/update-information.css          (widgets/update-information/update-information.css)
     content/browser/preferences/widgets/update-state.mjs          (widgets/update-state/update-state.mjs)
-    content/browser/preferences/widgets/update-state.css          (widgets/update-state/update-state.css)
-+   content/browser/preferences/moreFromMozilla.js
-+   content/browser/preferences/config/firefoxLabs.mjs                   (config/firefoxLabs.mjs)
-+   content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
 diff --git a/browser/components/preferences/main.js b/browser/components/preferences/main.js
 index 3bfcc43..2a344fd 100644
 --- a/browser/components/preferences/main.js
@@ -4022,10 +3967,18 @@ index df1663c..f5c2564 100644
    let category = aCategory || hash.substring(1) || kDefaultCategoryInternalName;
  
 diff --git a/browser/components/preferences/preferences.xhtml b/browser/components/preferences/preferences.xhtml
-index a91a2b0..330b653 100644
+index a91a2b0..26562c4 100644
 --- a/browser/components/preferences/preferences.xhtml
 +++ b/browser/components/preferences/preferences.xhtml
-@@ -97,12 +97,8 @@
+@@ -44,7 +44,6 @@
+   <link rel="localization" href="browser/browser.ftl"/>
+     <!-- Used by fontbuilder.js -->
+   <link rel="localization" href="browser/preferences/fonts.ftl"/>
+-  <link rel="localization" href="browser/preferences/moreFromMozilla.ftl"/>
+   <link rel="localization" href="browser/preferences/preferences.ftl"/>
+   <link rel="localization" href="toolkit/branding/brandings.ftl"/>
+   <link rel="localization" href="toolkit/firefoxlabs/features.ftl"/>
+@@ -97,12 +96,8 @@
    <script type="module" src="chrome://browser/content/preferences/widgets/security-privacy-card.mjs"></script>
    <script type="module" src="chrome://global/content/elements/moz-input-color.mjs"></script>
    <script type="module" src="chrome://browser/content/usercontext/container-select.mjs"></script>
@@ -4038,7 +3991,7 @@ index a91a2b0..330b653 100644
  </head>
  
  <html:body xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
-@@ -121,12 +117,6 @@
+@@ -121,12 +116,6 @@
          iconsrc="chrome://browser/skin/preferences/category-general.svg"
          data-l10n-id="pane-general-title">
        </html:moz-page-nav-button>
@@ -4051,7 +4004,7 @@ index a91a2b0..330b653 100644
        <html:moz-page-nav-button id="category-home"
          view="paneHome"
          iconsrc="chrome://browser/skin/home.svg"
-@@ -142,11 +132,6 @@
+@@ -142,11 +131,6 @@
          iconsrc="chrome://browser/skin/preferences/category-privacy-security.svg"
          data-l10n-id="pane-privacy-title3">
        </html:moz-page-nav-button>
@@ -4063,7 +4016,7 @@ index a91a2b0..330b653 100644
        <html:moz-page-nav-button id="category-appearance"
          view="paneAppearance"
          iconsrc="chrome://global/skin/icons/eye.svg"
-@@ -173,39 +158,21 @@
+@@ -173,39 +157,21 @@
          iconsrc="chrome://browser/skin/translations.svg"
          data-l10n-id="pane-languages-title2">
        </html:moz-page-nav-button>
@@ -4103,7 +4056,7 @@ index a91a2b0..330b653 100644
  
        <!-- Footer links -->
        <html:moz-page-nav-button id="addonsButton"
-@@ -255,8 +222,6 @@
+@@ -255,8 +221,6 @@
  #include main.inc.xhtml
  #include search.inc.xhtml
  #include privacy.inc.xhtml
@@ -4174,10 +4127,10 @@ index 74fd58c..61a0e5a 100644
 +support-files = ["file_downstream_form.html"]
 diff --git a/browser/components/preferences/tests/browser_downstream_features.js b/browser/components/preferences/tests/browser_downstream_features.js
 new file mode 100644
-index 0000000..1a60e1c
+index 0000000..558ebc4
 --- /dev/null
 +++ b/browser/components/preferences/tests/browser_downstream_features.js
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,255 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -4294,45 +4247,7 @@ index 0000000..1a60e1c
 +  }
 +});
 +
-+add_task(async function test_mini_window_selection_without_screenshot_controls() {
-+  const { ScreenshotsUtils } = ChromeUtils.importESModule(
-+    "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs"
-+  );
-+  const { SELECTION_MODES } = ChromeUtils.importESModule(
-+    "moz-src:///browser/components/screenshots/ScreenshotsSelectionModes.sys.mjs"
-+  );
-+  const url = getRootDirectory(gTestPath).replace(
-+    "chrome://mochitests/content", "http://example.com"
-+  ) + "file_downstream_form.html";
-+  await BrowserTestUtils.withNewTab({ gBrowser, url }, async browser => {
-+    try {
-+      ScreenshotsUtils.start(browser, "MiniWindowToolbarButton", {
-+        mode: SELECTION_MODES.MINI_WINDOW,
-+      });
-+      await TestUtils.waitForCondition(() => {
-+        const panel = ScreenshotsUtils.panelForBrowser(browser);
-+        return panel && !panel.hidden &&
-+          ScreenshotsUtils.browserToScreenshotsState.get(browser)?.overlayShowing;
-+      });
-+      await TestUtils.waitForCondition(
-+        () => ScreenshotsUtils.getActor(browser).sendQuery(
-+          "Screenshots:isOverlayShowing"
-+        ),
-+        "The shared page selection overlay is active"
-+      );
-+      const panel = ScreenshotsUtils.panelForBrowser(browser);
-+      const buttons = panel.querySelector("screenshots-buttons");
-+      ok(buttons.shadowRoot.querySelector("#move-selection"));
-+      ok(buttons.shadowRoot.querySelector("#move-full-tab"));
-+      is(buttons.shadowRoot.querySelector("#visible-page"), null);
-+      is(buttons.shadowRoot.querySelector("#full-page"), null);
-+    } finally {
-+      ScreenshotsUtils.exit(browser);
-+    }
-+  });
-+});
-+
-+add_task(async function test_local_share_panel_without_accounts_or_screenshots() {
++add_task(async function test_local_share_panel_without_accounts() {
 +  const { SharePageAction } = ChromeUtils.importESModule(
 +    "moz-src:///browser/components/sharing/SharePageAction.sys.mjs"
 +  );
@@ -4359,7 +4274,6 @@ index 0000000..1a60e1c
 +          for (const id of [
 +            "share-panel-send-to-device",
 +            "share-panel-deviceView",
-+            "share-panel-screenshot",
 +          ]) {
 +            is(document.getElementById(id), null, id);
 +          }
@@ -4678,480 +4592,6 @@ index f6e6ac5..9717060 100644
 -  const vpnUI = document.querySelector(".vpn-card");
 -  vpnUI.dataset.enabled = VPNEnabled;
  });
-diff --git a/browser/components/screenshots/ScreenshotsUtils.sys.mjs b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
-index ba6a20d..4441cb1 100644
---- a/browser/components/screenshots/ScreenshotsUtils.sys.mjs
-+++ b/browser/components/screenshots/ScreenshotsUtils.sys.mjs
-@@ -2,7 +2,9 @@
-  * License, v. 2.0. If a copy of the MPL was not distributed with this
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
-+#ifdef MOZ_SCREENSHOTS
- import { getFilename } from "chrome://browser/content/screenshots/fileHelpers.mjs";
-+#endif
- import { SELECTION_MODES } from "moz-src:///browser/components/screenshots/ScreenshotsSelectionModes.sys.mjs";
- import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
- 
-@@ -72,6 +74,7 @@ const AlertNotification = Components.Constructor(
- // The max dimension for a canvas is 32,767 https://searchfox.org/mozilla-central/rev/f40d29a11f2eb4685256b59934e637012ea6fb78/gfx/cairo/cairo/src/cairo-image-surface.c#62.
- // The max number of pixels for a canvas is 472,907,776 pixels (i.e., 22,528 x 20,992) https://developer.mozilla.org/en-US/docs/Web/HTML/Element/canvas#maximum_canvas_size
- // We have to limit screenshots to these dimensions otherwise it will cause an error.
-+#ifdef MOZ_SCREENSHOTS
- export const MAX_CAPTURE_DIMENSION = 32766;
- export const MAX_CAPTURE_AREA = 472907776;
- export const MAX_SNAPSHOT_DIMENSION = 1024;
-@@ -105,6 +108,8 @@ export function clampDimensionsIfNeeded(width, height) {
-   return { width, height, cropped };
- }
- 
-+#endif
-+
- export class ScreenshotsComponentParent extends JSWindowActorParent {
-   async receiveMessage(message) {
-     let region, title;
-@@ -130,6 +135,7 @@ export class ScreenshotsComponentParent extends JSWindowActorParent {
-         ScreenshotsUtils.cancel(browser, reason);
-         break;
-       }
-+#ifdef MOZ_SCREENSHOTS
-       case "Screenshots:CopyScreenshot":
-         ScreenshotsUtils.closePanel(browser);
-         ({ region } = message.data);
-@@ -146,6 +152,7 @@ export class ScreenshotsComponentParent extends JSWindowActorParent {
-         );
-         ScreenshotsUtils.exit(browser);
-         break;
-+#endif
-       case "Screenshots:MiniWindowCropSelection": {
-         let entryPoint = ScreenshotsUtils.miniWindowEntryPoint(browser);
-         // Exit the Screenshots UI/state first, while `browser` is still in
-@@ -270,7 +277,11 @@ export var ScreenshotsUtils = {
-       this.uninitialize();
-     }
- 
-+#ifdef MOZ_SCREENSHOTS
-     this.screenshotsEnabled = lazy.SCREENSHOTS_ENABLED;
-+#else
-+    this.screenshotsEnabled = false;
-+#endif
-   },
- 
-   initialize() {
-@@ -278,9 +289,13 @@ export var ScreenshotsUtils = {
-       if (!lazy.SCREENSHOTS_ENABLED) {
-         return;
-       }
-+#ifdef MOZ_SCREENSHOTS
-       ScreenshotsCustomizableWidget.init();
-+#endif
-       this.resetMethodsUsed();
-+#ifdef MOZ_SCREENSHOTS
-       Services.obs.addObserver(this, "menuitem-screenshot");
-+#endif
-       this.initialized = true;
-       if (Cu.isInAutomation) {
-         Services.obs.notifyObservers(null, "screenshots-component-initialized");
-@@ -290,8 +305,12 @@ export var ScreenshotsUtils = {
- 
-   uninitialize() {
-     if (this.initialized) {
-+#ifdef MOZ_SCREENSHOTS
-       ScreenshotsCustomizableWidget.uninit();
-+#endif
-+#ifdef MOZ_SCREENSHOTS
-       Services.obs.removeObserver(this, "menuitem-screenshot");
-+#endif
-       for (let browser of ChromeUtils.nondeterministicGetWeakMapKeys(
-         this.browserToScreenshotsState
-       )) {
-@@ -588,6 +607,11 @@ export var ScreenshotsUtils = {
-    * @param {string} [options.mode] Which overlay mode to run; see SELECTION_MODES.
-    */
-   start(browser, reason = "", { mode = SELECTION_MODES.SCREENSHOTS } = {}) {
-+#ifndef MOZ_SCREENSHOTS
-+    if (mode !== SELECTION_MODES.MINI_WINDOW) {
-+      return;
-+    }
-+#endif
-     const previousMode = this.browserToScreenshotsState.get(browser)?.mode;
-     this.setPerBrowserState(browser, { mode, reason });
-     const uiPhase = this.getUIPhase(browser);
-@@ -852,6 +876,7 @@ export var ScreenshotsUtils = {
-    * @param browser The current browser.
-    * @param reason [string] Optional reason string passed along when recording telemetry events
-    */
-+#ifdef MOZ_SCREENSHOTS
-   scheduleRetry(browser, reason) {
-     let perBrowserState = this.browserToScreenshotsState.get(browser);
-     if (!perBrowserState?.closedPromise) {
-@@ -865,12 +890,14 @@ export var ScreenshotsUtils = {
-       this.start(browser, reason);
-     });
-   },
-+#endif
- 
-   /**
-    * Open the tab dialog for preview
-    *
-    * @param browser The current browser
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async openPreviewDialog(browser) {
-     let dialogBox = browser.documentGlobal.gBrowser.getTabDialogBox(browser);
-     let { dialog, closedPromise } = await dialogBox.open(
-@@ -892,6 +919,7 @@ export var ScreenshotsUtils = {
-     });
-     return dialog;
-   },
-+#endif
- 
-   /**
-    * Take a weak-reference to whatever element currently has focus and associate it with
-@@ -1105,6 +1133,7 @@ export var ScreenshotsUtils = {
-    *
-    * @param browser The associated browser
-    */
-+#ifdef MOZ_SCREENSHOTS
-   onDialogClose(browser) {
-     let perBrowserState = this.browserToScreenshotsState.get(browser);
-     if (!perBrowserState) {
-@@ -1115,6 +1144,7 @@ export var ScreenshotsUtils = {
-       this.exit(browser);
-     }
-   },
-+#endif
- 
-   /**
-    * Gets the screenshots button if it is visible, otherwise it will get the
-@@ -1124,6 +1154,7 @@ export var ScreenshotsUtils = {
-    * @param browser The selected browser
-    * @returns The anchor element for the ConfirmationHint
-    */
-+#ifdef MOZ_SCREENSHOTS
-   getWidgetAnchor(browser) {
-     let window = browser.documentGlobal;
-     let widgetGroup = window.CustomizableUI.getWidget("screenshot-button");
-@@ -1141,12 +1172,14 @@ export var ScreenshotsUtils = {
-     }
-     return anchor;
-   },
-+#endif
- 
-   /**
-    * Indicate that the screenshot has been copied via ConfirmationHint.
-    *
-    * @param browser The selected browser
-    */
-+#ifdef MOZ_SCREENSHOTS
-   showCopiedConfirmationHint(browser) {
-     let anchor = this.getWidgetAnchor(browser);
- 
-@@ -1155,6 +1188,7 @@ export var ScreenshotsUtils = {
-       "confirmation-hint-screenshot-copied"
-     );
-   },
-+#endif
- 
-   /**
-    * Gets the full page bounds from the screenshots child actor.
-@@ -1163,10 +1197,12 @@ export var ScreenshotsUtils = {
-    * @returns { object }
-    *    Contains the full page bounds from the screenshots child actor.
-    */
-+#ifdef MOZ_SCREENSHOTS
-   fetchFullPageBounds(browser) {
-     let actor = this.getActor(browser);
-     return actor.sendQuery("Screenshots:getFullPageBounds");
-   },
-+#endif
- 
-   /**
-    * Gets the visible bounds from the screenshots child actor.
-@@ -1175,16 +1211,20 @@ export var ScreenshotsUtils = {
-    * @returns { object }
-    *    Contains the visible bounds from the screenshots child actor.
-    */
-+#ifdef MOZ_SCREENSHOTS
-   fetchVisibleBounds(browser) {
-     let actor = this.getActor(browser);
-     return actor.sendQuery("Screenshots:getVisibleBounds");
-   },
-+#endif
- 
-+#ifdef MOZ_SCREENSHOTS
-   showAlertMessage(title, message) {
-     lazy.AlertsService.showAlert(
-       new AlertNotification({ title, text: message })
-     );
-   },
-+#endif
- 
-   /**
-    * Revoke the object url of the current browsers screenshot.
-@@ -1204,6 +1244,7 @@ export var ScreenshotsUtils = {
-    * @param {browser} browser The current browser
-    * @param {string} blobURL The object url for the screenshot
-    */
-+#ifdef MOZ_SCREENSHOTS
-   setBlobURL(browser, blobURL) {
-     // We shouldn't already have a blob URL on the browser
-     // but let's revoke just in case.
-@@ -1211,6 +1252,7 @@ export var ScreenshotsUtils = {
- 
-     this.setPerBrowserState(browser, { blobURL });
-   },
-+#endif
- 
-   /**
-    * The max dimension of any side of a canvas is 32767 and the max canvas area is
-@@ -1221,6 +1263,7 @@ export var ScreenshotsUtils = {
-    * @param {object} rect The dimensions of the screenshot. The rect will be
-    * modified in place
-    */
-+#ifdef MOZ_SCREENSHOTS
-   cropScreenshotRectIfNeeded(rect) {
-     const width = rect.width * rect.devicePixelRatio;
-     const height = rect.height * rect.devicePixelRatio;
-@@ -1242,6 +1285,7 @@ export var ScreenshotsUtils = {
-       this.recordTelemetryEvent("failedScreenshotTooLarge");
-     }
-   },
-+#endif
- 
-   /**
-    * Take the screenshot, then open and add the screenshot-ui element to the
-@@ -1250,6 +1294,7 @@ export var ScreenshotsUtils = {
-    * @param browser The current browser.
-    * @param type The type of screenshot taken.
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async takeScreenshot(browser, type) {
-     this.closePanel(browser);
-     this.closeOverlay(browser, {
-@@ -1295,6 +1340,7 @@ export var ScreenshotsUtils = {
-       Services.obs.notifyObservers(null, "screenshots-preview-ready");
-     }
-   },
-+#endif
- 
-   /**
-    * Creates a canvas and draws a snapshot of the screenshot on the canvas
-@@ -1303,6 +1349,7 @@ export var ScreenshotsUtils = {
-    * @param browser The current browser
-    * @returns The canvas
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async createCanvas(region, browser) {
-     region.left = Math.round(region.left);
-     region.right = Math.round(region.right);
-@@ -1379,6 +1426,7 @@ export var ScreenshotsUtils = {
- 
-     return canvas;
-   },
-+#endif
- 
-   /**
-    * Copy the screenshot
-@@ -1386,17 +1434,21 @@ export var ScreenshotsUtils = {
-    * @param region The bounds of the screenshots
-    * @param browser The current browser
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async copyScreenshotFromRegion(region, browser) {
-     let canvas = await this.createCanvas(region, browser);
-     let blob = await canvas.convertToBlob();
- 
-     await this.copyScreenshot(blob, browser, "OverlayCopy");
-   },
-+#endif
- 
-+#ifdef MOZ_SCREENSHOTS
-   async copyScreenshotFromBlobURL(blobURL, browser, eventName) {
-     let blob = await fetch(blobURL).then(r => r.blob());
-     await this.copyScreenshot(blob, browser, eventName);
-   },
-+#endif
- 
-   /**
-    * Copy the image to the clipboard
-@@ -1406,6 +1458,7 @@ export var ScreenshotsUtils = {
-    * @param browser The current browser
-    * @param eventName For telemetry
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async copyScreenshot(blob, browser, eventName) {
-     // Guard against missing image data.
-     if (!blob) {
-@@ -1428,6 +1481,7 @@ export var ScreenshotsUtils = {
- 
-     Services.prefs.setStringPref(SCREENSHOTS_LAST_SAVED_METHOD_PREF, "copy");
-   },
-+#endif
- 
-   /**
-    * Download the screenshot
-@@ -1436,6 +1490,7 @@ export var ScreenshotsUtils = {
-    * @param region The bounds of the screenshot
-    * @param browser The current browser
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async downloadScreenshotFromRegion(title, region, browser) {
-     let canvas = await this.createCanvas(region, browser);
-     let blob = await canvas.convertToBlob();
-@@ -1444,6 +1499,7 @@ export var ScreenshotsUtils = {
- 
-     await this.downloadScreenshot(title, blobURL, browser, "OverlayDownload");
-   },
-+#endif
- 
-   /**
-    * Which entry point started this Screenshots session, in the vocabulary
-@@ -1525,6 +1581,7 @@ export var ScreenshotsUtils = {
-    * @param eventName For telemetry
-    * @returns true if the download succeeds, otherwise false
-    */
-+#ifdef MOZ_SCREENSHOTS
-   async downloadScreenshot(title, blobURL, browser, eventName) {
-     // Guard against missing image data.
-     if (!blobURL) {
-@@ -1579,12 +1636,14 @@ export var ScreenshotsUtils = {
- 
-     return true;
-   },
-+#endif
- 
-   recordTelemetryEvent(name, args) {
-     Glean.screenshots[name].record(args);
-   },
- };
- 
-+#ifdef MOZ_SCREENSHOTS
- export const ScreenshotsCustomizableWidget = {
-   init() {
-     // In testing, we might call init more than once
-@@ -1654,3 +1713,4 @@ export const ScreenshotsCustomizableWidget = {
-     lazy.CustomizableUI.destroyWidget("screenshot-button");
-   },
- };
-+#endif
-diff --git a/browser/components/screenshots/jar.mn b/browser/components/screenshots/jar.mn
-index a2f6ce1..2dbd826 100644
---- a/browser/components/screenshots/jar.mn
-+++ b/browser/components/screenshots/jar.mn
-@@ -3,15 +3,19 @@
- # file, You can obtain one at http://mozilla.org/MPL/2.0/.
- 
- browser.jar:
-+#ifdef MOZ_SCREENSHOTS
-         content/browser/screenshots/copied-notification.svg            (content/copied-notification.svg)
-         content/browser/screenshots/fileHelpers.mjs
-+#endif
-         content/browser/screenshots/menu-fullpage.svg                  (content/menu-fullpage.svg)
-         content/browser/screenshots/menu-visible.svg                   (content/menu-visible.svg)
--        content/browser/screenshots/screenshots-buttons.js             (screenshots-buttons.js)
-+*       content/browser/screenshots/screenshots-buttons.js             (screenshots-buttons.js)
-         content/browser/screenshots/screenshots-buttons.css            (screenshots-buttons.css)
-+#ifdef MOZ_SCREENSHOTS
-         content/browser/screenshots/screenshots-preview.css            (screenshots-preview.css)
-         content/browser/screenshots/screenshots-preview.html           (screenshots-preview.html)
-         content/browser/screenshots/screenshots-preview.mjs            (screenshots-preview.mjs)
-+#endif
-         content/browser/screenshots/overlay/                           (overlay/**)
-         content/browser/screenshots/overlayHelpers.mjs
- 
-diff --git a/browser/components/screenshots/moz.build b/browser/components/screenshots/moz.build
-index 11f9236..09e69c2 100644
---- a/browser/components/screenshots/moz.build
-+++ b/browser/components/screenshots/moz.build
-@@ -6,7 +6,6 @@ MOZ_SRC_FILES += [
-     "ScreenshotsHelperChild.sys.mjs",
-     "ScreenshotsOverlayChild.sys.mjs",
-     "ScreenshotsSelectionModes.sys.mjs",
--    "ScreenshotsUtils.sys.mjs",
- ]
- 
- JAR_MANIFESTS += ["jar.mn"]
-@@ -14,7 +13,13 @@ JAR_MANIFESTS += ["jar.mn"]
- with Files("**"):
-     BUG_COMPONENT = ("Firefox", "Screenshots")
- 
--BROWSER_CHROME_MANIFESTS += [
--    "tests/browser/browser.toml",
--    "tests/browser/browserSidebarRevamp.toml",
-+if CONFIG["MOZ_SCREENSHOTS"]:
-+    BROWSER_CHROME_MANIFESTS += [
-+        "tests/browser/browser.toml",
-+        "tests/browser/browserSidebarRevamp.toml",
-+    ]
-+
-+# The page selection overlay is shared with Mini Window; image capture is optional.
-+OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.screenshots += [
-+    "ScreenshotsUtils.sys.mjs",
- ]
-diff --git a/browser/components/screenshots/screenshots-buttons.js b/browser/components/screenshots/screenshots-buttons.js
-index 63342f7..535a2d1 100644
---- a/browser/components/screenshots/screenshots-buttons.js
-+++ b/browser/components/screenshots/screenshots-buttons.js
-@@ -23,6 +23,7 @@
- 
-     #renderedMode = null;
- 
-+#ifdef MOZ_SCREENSHOTS
-     static get markup() {
-       return `
-         <html:link rel="stylesheet" href="chrome://global/skin/global.css" />
-@@ -34,6 +35,7 @@
-       `;
-     }
- 
-+#endif
-     static get miniWindowMarkup() {
-       return `
-         <html:link rel="stylesheet" href="chrome://global/skin/global.css" />
-@@ -55,11 +57,18 @@
-     }
- 
-     static fragmentFor(mode) {
-+#ifndef MOZ_SCREENSHOTS
-+      mode = SELECTION_MODES.MINI_WINDOW;
-+#endif
-       if (!ScreenshotsButtons.#templates[mode]) {
-         ScreenshotsButtons.#templates[mode] = MozXULElement.parseXULToFragment(
-+#ifdef MOZ_SCREENSHOTS
-           mode === SELECTION_MODES.MINI_WINDOW
-             ? ScreenshotsButtons.miniWindowMarkup
-             : ScreenshotsButtons.markup
-+#else
-+          ScreenshotsButtons.miniWindowMarkup
-+#endif
-         );
-       }
-       return ScreenshotsButtons.#templates[mode];
-@@ -90,6 +99,9 @@
- 
-     #render() {
-       let mode = this.getAttribute("mode");
-+#ifndef MOZ_SCREENSHOTS
-+      mode = SELECTION_MODES.MINI_WINDOW;
-+#endif
-       if (this.shadowRoot && this.#renderedMode === mode) {
-         return;
-       }
-@@ -133,12 +145,14 @@
-       }
-       let browser = gBrowser.selectedBrowser;
-       switch (button) {
-+#ifdef MOZ_SCREENSHOTS
-         case this.visibleButton:
-           ScreenshotsUtils.takeScreenshot(browser, "Visible");
-           break;
-         case this.fullpageButton:
-           ScreenshotsUtils.takeScreenshot(browser, "FullPage");
-           break;
-+#endif
-         case this.moveSelectionButton:
-           // The overlay is already up; get out of its way so the user can
-           // drag a region. Focus has to follow or it dies with the panel.
 diff --git a/browser/components/sessionstore/SessionStore.sys.mjs b/browser/components/sessionstore/SessionStore.sys.mjs
 index 0220c59..e9256c9 100644
 --- a/browser/components/sessionstore/SessionStore.sys.mjs
@@ -5232,16 +4672,12 @@ index 0220c59..e9256c9 100644
        let restoreSessionURL = "";
        if (tab.entries.length) {
 diff --git a/browser/components/sharing/SharePageAction.sys.mjs b/browser/components/sharing/SharePageAction.sys.mjs
-index 66911f9..af15912 100644
+index 66911f9..29eea93 100644
 --- a/browser/components/sharing/SharePageAction.sys.mjs
 +++ b/browser/components/sharing/SharePageAction.sys.mjs
-@@ -20,17 +20,23 @@ const TEMPLATE_ID = "template-share-panel";
- const COPY_LINK_BUTTON_ID = "share-panel-copy-link";
- const OS_SHARE_BUTTON_ID = "share-panel-os-share";
+@@ -22,9 +22,11 @@ const OS_SHARE_BUTTON_ID = "share-panel-os-share";
  const MAIL_SHARE_BUTTON_ID = "share-panel-mail";
-+#ifdef MOZ_SCREENSHOTS
  const SCREENSHOTS_BUTTON_ID = "share-panel-screenshot";
-+#endif
  const QR_CODE_BUTTON_ID = "share-panel-qr-code";
 +#ifdef MOZ_FXA
  const DEVICE_SHARE_BUTTON_ID = "share-panel-send-to-device";
@@ -5251,15 +4687,7 @@ index 66911f9..af15912 100644
  
  function shouldButtonBeVisible(buttonId, isShareable) {
    switch (buttonId) {
-+#ifdef MOZ_SCREENSHOTS
-     case SCREENSHOTS_BUTTON_ID: {
-       return true;
-     }
-+#endif
-     case OS_SHARE_BUTTON_ID: {
-       return AppConstants.platform !== "linux" && isShareable;
-     }
-@@ -38,8 +44,10 @@ function shouldButtonBeVisible(buttonId, isShareable) {
+@@ -38,8 +40,10 @@ function shouldButtonBeVisible(buttonId, isShareable) {
        return AppConstants.platform === "linux" && isShareable;
      }
      case COPY_LINK_BUTTON_ID:
@@ -5272,7 +4700,7 @@ index 66911f9..af15912 100644
        return isShareable;
      }
    }
-@@ -141,6 +149,7 @@ class SharePageActionClass {
+@@ -141,6 +145,7 @@ class SharePageActionClass {
      let panel = event.currentTarget;
      let hintL10nId;
  
@@ -5280,7 +4708,7 @@ index 66911f9..af15912 100644
      if (event.target.classList.contains("share-panel-device")) {
        this.#saveAction(event.target.documentGlobal, "send-to-device");
  
-@@ -149,6 +158,7 @@ class SharePageActionClass {
+@@ -149,6 +154,7 @@ class SharePageActionClass {
        return;
      }
  
@@ -5288,23 +4716,7 @@ index 66911f9..af15912 100644
      let action = event.target.id.replace("share-panel-", "");
  
      switch (event.target.id) {
-@@ -156,6 +166,7 @@ class SharePageActionClass {
-         hintL10nId = this.#copyLink(panel);
-         break;
-       }
-+#ifdef MOZ_SCREENSHOTS
-       case SCREENSHOTS_BUTTON_ID: {
-         Services.obs.notifyObservers(
-           event.target.documentGlobal,
-@@ -164,6 +175,7 @@ class SharePageActionClass {
-         );
-         break;
-       }
-+#endif
-       case QR_CODE_BUTTON_ID: {
-         this.#showQRCode(panel);
-         break;
-@@ -176,6 +188,7 @@ class SharePageActionClass {
+@@ -176,6 +182,7 @@ class SharePageActionClass {
          lazy.SharingUtils.sendEmail(panel);
          break;
        }
@@ -5312,7 +4724,7 @@ index 66911f9..af15912 100644
        case DEVICE_SHARE_BUTTON_ID: {
          if (this.#showDeviceView(panel, event)) {
            return;
-@@ -191,6 +204,7 @@ class SharePageActionClass {
+@@ -191,6 +198,7 @@ class SharePageActionClass {
          event.target.documentGlobal.gSync.openSendTabHelp();
          break;
        }
@@ -5320,7 +4732,7 @@ index 66911f9..af15912 100644
        default: {
          return;
        }
-@@ -308,14 +322,19 @@ class SharePageActionClass {
+@@ -308,14 +316,19 @@ class SharePageActionClass {
        window.gBrowser.selectedBrowser
      );
  
@@ -5341,7 +4753,7 @@ index 66911f9..af15912 100644
  
      lazy.PanelMultiView.openPopup(panel, button, {
        position: "bottomright topright",
-@@ -323,6 +342,7 @@ class SharePageActionClass {
+@@ -323,6 +336,7 @@ class SharePageActionClass {
      });
    }
  
@@ -5349,7 +4761,7 @@ index 66911f9..af15912 100644
    /**
     * Updates the label, subview arrow and disabled state of the send to device
     * button based on whether any device targets are available. The button is
-@@ -332,6 +352,10 @@ class SharePageActionClass {
+@@ -332,6 +346,10 @@ class SharePageActionClass {
     */
    #updateSendToDeviceButton(window) {
      let button = window.document.getElementById("share-panel-send-to-device");
@@ -5360,7 +4772,7 @@ index 66911f9..af15912 100644
      let hasTargets = !!window.gSync.getSendTabTargets().length;
      window.document.l10n.setAttributes(
        button,
-@@ -419,6 +443,7 @@ class SharePageActionClass {
+@@ -419,6 +437,7 @@ class SharePageActionClass {
      );
    }
  
@@ -5389,18 +4801,10 @@ index 71cc1e7..11d7024 100644
      let { urlToShare, titleToShare } = this.getLinkToShare(node);
      if (!urlToShare) {
 diff --git a/browser/components/sharing/content/sharePanel.inc.xhtml b/browser/components/sharing/content/sharePanel.inc.xhtml
-index 8e88dba..9e81993 100644
+index 8e88dba..e2fa04c 100644
 --- a/browser/components/sharing/content/sharePanel.inc.xhtml
 +++ b/browser/components/sharing/content/sharePanel.inc.xhtml
-@@ -35,18 +35,23 @@
-         <toolbarbutton id="share-panel-mail"
-                         class="subviewbutton subviewbutton-iconic"
-                         data-l10n-id="share-panel-mail"/>
-+#ifdef MOZ_SCREENSHOTS
-         <toolbarbutton id="share-panel-screenshot"
-                         class="subviewbutton subviewbutton-iconic"
-                         data-l10n-id="share-panel-screenshot"/>
-+#endif
+@@ -41,12 +41,15 @@
          <toolbarbutton id="share-panel-qr-code"
                          class="subviewbutton subviewbutton-iconic"
                          data-l10n-id="share-panel-qr-code-2"/>
@@ -5416,7 +4820,7 @@ index 8e88dba..9e81993 100644
      <panelview id="share-panel-deviceView"
                 class="PanelUI-subView"
                 aria-labelledby="share-panel-deviceView-heading"
-@@ -60,6 +65,7 @@
+@@ -60,6 +63,7 @@
        <toolbarseparator/>
        <vbox id="share-panel-deviceView-body" class="panel-subview-body"/>
      </panelview>
@@ -5861,7 +5265,7 @@ index 068b070..982605d 100644
        // gSync sets #context_sendTabToDevice's label dynamically (device / mobile
        // / count), so the static data-alt-l10n-id mechanism can't own it; apply
 diff --git a/browser/components/tabbrowser/content/tabgroup-menu.js b/browser/components/tabbrowser/content/tabgroup-menu.js
-index 2ccce2a..7e9d53b 100644
+index 2ccce2a..60890b0 100644
 --- a/browser/components/tabbrowser/content/tabgroup-menu.js
 +++ b/browser/components/tabbrowser/content/tabgroup-menu.js
 @@ -13,24 +13,16 @@
@@ -5891,17 +5295,23 @@ index 2ccce2a..7e9d53b 100644
    class MozTabbrowserTabGroupMenu extends MozXULElement {
      static COLORS = [
        "blue",
-@@ -363,6 +355,9 @@
+@@ -361,6 +353,7 @@
+     #suggestionsOptin;
+     #suggestionsRunToken;
  
++#ifdef MOZ_ML
      constructor() {
        super();
-+      if (!AppConstants.MOZ_ML) {
-+        return;
-+      }
        XPCOMUtils.defineLazyPreferenceGetter(
-         this,
-         "smartTabGroupsFeatureConfigEnabled",
-@@ -537,7 +532,7 @@
+@@ -395,6 +388,7 @@
+         this.#onSmartTabGroupsPrefChange.bind(this)
+       );
+     }
++#endif
+ 
+     connectedCallback() {
+       if (this._initialized) {
+@@ -537,7 +531,7 @@
        });
  
        this.#commandButtons.shareTabGroup.addEventListener("command", () => {
@@ -5910,7 +5320,7 @@ index 2ccce2a..7e9d53b 100644
          this.close();
        });
  
-@@ -559,6 +554,7 @@
+@@ -559,6 +553,7 @@
  
      get smartTabGroupsEnabled() {
        return (
@@ -5918,7 +5328,7 @@ index 2ccce2a..7e9d53b 100644
          Services.locale.appLocaleAsBCP47.startsWith("en") &&
          this.smartTabGroupsUserEnabled &&
          this.smartTabGroupsFeatureConfigEnabled &&
-@@ -569,6 +565,7 @@
+@@ -569,6 +564,7 @@
  
      get smartTabGroupsPrefEnabled() {
        return (
@@ -5926,7 +5336,7 @@ index 2ccce2a..7e9d53b 100644
          this.smartTabGroupsUserEnabled &&
          this.smartTabGroupsFeatureConfigEnabled &&
          this.smartTabGroupsOptin
-@@ -673,6 +670,10 @@
+@@ -673,6 +669,10 @@
        if (!this.smartTabGroupsEnabled || this.#smartTabGroupsInitiated) {
          return;
        }
@@ -5937,7 +5347,7 @@ index 2ccce2a..7e9d53b 100644
        const { SmartTabGroupingManager } = ChromeUtils.importESModule(
          "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs"
        );
-@@ -1029,12 +1030,12 @@
+@@ -1029,12 +1029,12 @@
        }
  
        this.#commandButtons.shareTabGroup.hidden =
@@ -5953,6 +5363,19 @@ index 2ccce2a..7e9d53b 100644
      }
  
      on_popuphidden() {
+diff --git a/browser/components/tabbrowser/jar.mn b/browser/components/tabbrowser/jar.mn
+index e966aed..bfc568b 100644
+--- a/browser/components/tabbrowser/jar.mn
++++ b/browser/components/tabbrowser/jar.mn
+@@ -19,7 +19,7 @@ browser.jar:
+    content/browser/tabbrowser/tab-groups-list.mjs         (content/tab-groups-list.mjs)
+    content/browser/tabbrowser/tab-hover-preview.mjs       (content/tab-hover-preview.mjs)
+    content/browser/tabbrowser/tabgroup.mjs                (content/tabgroup.mjs)
+-   content/browser/tabbrowser/tabgroup-menu.js            (content/tabgroup-menu.js)
++*  content/browser/tabbrowser/tabgroup-menu.js            (content/tabgroup-menu.js)
+    content/browser/tabbrowser/tabnote-menu.mjs            (content/tabnote-menu.mjs)
+    content/browser/tabbrowser/tabs.mjs                    (content/tabs.mjs)
+    content/browser/tabbrowser/tabsplitview.mjs            (content/tabsplitview.mjs)
 diff --git a/browser/components/tabbrowser/moz.build b/browser/components/tabbrowser/moz.build
 index 728c6b1..524f2fa 100644
 --- a/browser/components/tabbrowser/moz.build
@@ -5974,10 +5397,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..a92b876
+index 0000000..11808b2
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,555 @@
+@@ -0,0 +1,547 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -6016,7 +5439,6 @@ index 0000000..a92b876
 +    "moz-src:///browser/components/DesktopActorRegistry.sys.mjs",
 +    "moz-src:///browser/components/sharing/SharePageAction.sys.mjs",
 +    "moz-src:///browser/components/sharing/SharingUtils.sys.mjs",
-+    "moz-src:///browser/components/screenshots/ScreenshotsUtils.sys.mjs",
 +  ]) {
 +    const stream = NetUtil.newChannel({
 +      uri,
@@ -6274,13 +5696,6 @@ index 0000000..a92b876
 +  ]) {
 +    assertResourceNotPackaged(uri);
 +  }
-+  const { DownloadIntegration } = ChromeUtils.importESModule(
-+    "resource://gre/modules/DownloadIntegration.sys.mjs"
-+  );
-+  return DownloadIntegration.shouldBlockForContentAnalysis({}).then(result => {
-+    Assert.equal(result.shouldBlock, false);
-+    Assert.equal(result.verdict, Ci.nsIApplicationReputationService.VERDICT_SAFE);
-+  });
 +});
 +
 +add_task(function test_removed_features_have_no_internal_pages() {
@@ -7001,10 +6416,10 @@ index 9e3157e..cd0cb25 100644
    }
    progress.step = "clearing Smart Window chat conversations";
 diff --git a/browser/moz.configure b/browser/moz.configure
-index 8979a2e..ef7d4be 100644
+index 8979a2e..e2e82f1 100644
 --- a/browser/moz.configure
 +++ b/browser/moz.configure
-@@ -2,12 +2,37 @@
+@@ -2,12 +2,32 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -7022,11 +6437,6 @@ index 8979a2e..ef7d4be 100644
 +moz_referrals = depends("--enable-browser-referrals")(lambda value: bool(value))
 +set_config("MOZ_REFERRALS", moz_referrals)
 +set_define("MOZ_REFERRALS", True, when=moz_referrals)
-+
-+option("--disable-screenshots", help="Do not build the browser screenshot tool")
-+moz_screenshots = depends("--enable-screenshots")(lambda value: bool(value))
-+set_config("MOZ_SCREENSHOTS", moz_screenshots)
-+set_define("MOZ_SCREENSHOTS", True, when=moz_screenshots)
 +
 +option("--disable-pagedata", help="Do not build background structured page data collection")
 +moz_pagedata = depends("--enable-pagedata")(lambda value: bool(value))
@@ -8835,23 +8245,6 @@ index 9811ab3..5efd435 100644
 +
 +if CONFIG["MOZ_PDFJS"]:
 +    MOZ_SRC_FILES += ["AboutPDFChild.sys.mjs", "AboutPDFParent.sys.mjs"]
-diff --git a/toolkit/components/contentanalysis/ContentAnalysisWasmRunner.sys.mjs b/toolkit/components/contentanalysis/ContentAnalysisWasmRunner.sys.mjs
-index 5dd6e52..8dc00de 100644
---- a/toolkit/components/contentanalysis/ContentAnalysisWasmRunner.sys.mjs
-+++ b/toolkit/components/contentanalysis/ContentAnalysisWasmRunner.sys.mjs
-@@ -84,6 +84,12 @@ export class ContentAnalysisWasmRunner {
-   QueryInterface = ChromeUtils.generateQI(["nsIContentAnalysisWasmRunner"]);
- 
-   async analyze(aRequestBytes, aContentBytes, aRules) {
-+    if (!Services.prefs.getBoolPref("browser.contentanalysis.enabled", false)) {
-+      throw Components.Exception(
-+        "Enterprise content analysis is disabled",
-+        Cr.NS_ERROR_NOT_AVAILABLE
-+      );
-+    }
-     // Reading + signature verification stay in the parent (the trust decision):
-     // WebExtensionPolicy/AddonManager are parent-process only.
-     const extensionInfo = readExtensionBytes(
 diff --git a/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs b/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs
 index c65f394..b374a8a 100644
 --- a/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs
@@ -8920,8 +8313,167 @@ index dd4441d..f968076 100644
      await lazy.DoHConfigController.initComplete;
  
      Services.obs.addObserver(this, lazy.DoHConfigController.kConfigUpdateTopic);
+diff --git a/toolkit/components/downloads/DownloadCore.sys.mjs b/toolkit/components/downloads/DownloadCore.sys.mjs
+index 6f5e20b..e14398e 100644
+--- a/toolkit/components/downloads/DownloadCore.sys.mjs
++++ b/toolkit/components/downloads/DownloadCore.sys.mjs
+@@ -764,9 +764,11 @@ Download.prototype = {
+       return this._promiseUnblock;
+     }
+ 
++#ifdef MOZ_CONTENT_ANALYSIS
+     if (this.error?.becauseBlockedByContentAnalysis) {
+       this.respondToContentAnalysisWarnWithAllow();
+     }
++#endif
+ 
+     if (!this.hasBlockedData) {
+       return Promise.reject(
+@@ -795,6 +797,7 @@ Download.prototype = {
+     return this._promiseUnblock;
+   },
+ 
++#ifdef MOZ_CONTENT_ANALYSIS
+   /**
+    * Indicates that the download should be allowed. Will do nothing
+    * if content analysis was not used.
+@@ -833,6 +836,8 @@ Download.prototype = {
+     }
+   },
+ 
++#endif
++
+   /**
+    * Confirms that a blocked download should be cleaned up.
+    *
+@@ -869,9 +874,11 @@ Download.prototype = {
+     }
+ 
+     this._promiseConfirmBlock = (async () => {
++#ifdef MOZ_CONTENT_ANALYSIS
+       if (this.error?.becauseBlockedByContentAnalysis) {
+         await this.respondToContentAnalysisWarnWithBlock();
+       }
++#endif
+       // This call never throws exceptions. If the removal fails, the blocked
+       // data remains stored on disk in the ".part" file.
+       await this.saver.removeData();
+@@ -2830,7 +2837,9 @@ DownloadCopySaver.prototype = {
+    */
+   async _checkReputationAndMove(aSetPropertiesFn) {
+     const REPUTATION_CHECK = 0;
++#ifdef MOZ_CONTENT_ANALYSIS
+     const CONTENT_ANALYSIS_CHECK = 1;
++#endif
+     /**
+      * Maps nsIApplicationReputationService verdicts with the DownloadError ones.
+      */
+@@ -2845,6 +2854,7 @@ DownloadCopySaver.prototype = {
+         DownloadError.BLOCK_VERDICT_MALWARE,
+     };
+ 
++#ifdef MOZ_CONTENT_ANALYSIS
+     let checkContentAnalysis = download => {
+       // Start an asynchronous content analysis check.
+       return lazy.DownloadIntegration.shouldBlockForContentAnalysis(
+@@ -2855,6 +2865,8 @@ DownloadCopySaver.prototype = {
+       });
+     };
+ 
++#endif
++
+     let checkReputation = download => {
+       // Start an asynchronous reputation check.
+       return lazy.DownloadIntegration.shouldBlockForReputationCheck(
+@@ -2865,6 +2877,7 @@ DownloadCopySaver.prototype = {
+       });
+     };
+ 
++#ifdef MOZ_CONTENT_ANALYSIS
+     let hasMostRestrictiveResult = ([
+       reputationResult,
+       contentAnalysisResult,
+@@ -2894,10 +2907,13 @@ DownloadCopySaver.prototype = {
+         : contentAnalysisResult;
+     };
+ 
++#endif
++
+     let download = this.download;
+     let targetPath = this.download.target.path;
+     let partFilePath = this.download.target.partFilePath;
+ 
++#ifdef MOZ_CONTENT_ANALYSIS
+     let reputationPromise = checkReputation(download);
+     let caPromise = checkContentAnalysis(download);
+ 
+@@ -2905,6 +2921,9 @@ DownloadCopySaver.prototype = {
+       reputationPromise,
+       caPromise,
+     ]).then(hasMostRestrictiveResult);
++#else
++    let permissionResult = await checkReputation(download);
++#endif
+ 
+     let downloadErrorVerdict = kVerdictMap[permissionResult.verdict] || "";
+     permissionResult.verdict = downloadErrorVerdict;
+@@ -2922,6 +2941,7 @@ DownloadCopySaver.prototype = {
+       // download did not use a partial file path, meaning it
+       // currently has its final filename, or if it was blocked by
+       // content analysis.
++#ifdef MOZ_CONTENT_ANALYSIS
+       let neverRemoveData = false;
+       let alwaysRemoveData = false;
+       if (permissionResult.check === CONTENT_ANALYSIS_CHECK) {
+@@ -2936,6 +2956,10 @@ DownloadCopySaver.prototype = {
+         (alwaysRemoveData ||
+           !lazy.DownloadIntegration.shouldKeepBlockedData() ||
+           !partFilePath);
++#else
++      let removeData =
++        !lazy.DownloadIntegration.shouldKeepBlockedData() || !partFilePath;
++#endif
+       if (removeData) {
+         await this.removeData(!partFilePath);
+       } else {
+@@ -2949,6 +2973,7 @@ DownloadCopySaver.prototype = {
+           becauseBlockedByReputationCheck: true,
+           reputationCheckVerdict: downloadErrorVerdict,
+         });
++#ifdef MOZ_CONTENT_ANALYSIS
+       } else {
+         throw new DownloadError({
+           becauseBlockedByContentAnalysis: true,
+@@ -2958,6 +2983,7 @@ DownloadCopySaver.prototype = {
+           contentAnalysisWarnRequestToken:
+             permissionResult.contentAnalysisWarnRequestToken,
+         });
++#endif
+       }
+     }
+ 
+diff --git a/toolkit/components/downloads/DownloadHistory.sys.mjs b/toolkit/components/downloads/DownloadHistory.sys.mjs
+index ad33d99..8886e01 100644
+--- a/toolkit/components/downloads/DownloadHistory.sys.mjs
++++ b/toolkit/components/downloads/DownloadHistory.sys.mjs
+@@ -531,6 +531,7 @@ class HistoryDownload {
+     await this.refresh();
+   }
+ 
++#ifdef MOZ_CONTENT_ANALYSIS
+   /**
+    * This method mimicks the "respondToContentAnalysisWarnWithBlock"
+    * method of session downloads.
+@@ -541,6 +542,7 @@ class HistoryDownload {
+     // is closed), so just do nothing.
+     console.warn("attempted to block via Content Analysis a history download");
+   }
++#endif
+ }
+ 
+ /**
 diff --git a/toolkit/components/downloads/DownloadIntegration.sys.mjs b/toolkit/components/downloads/DownloadIntegration.sys.mjs
-index 3bc1fec..12cf148 100644
+index 3bc1fec..21ec5ce 100644
 --- a/toolkit/components/downloads/DownloadIntegration.sys.mjs
 +++ b/toolkit/components/downloads/DownloadIntegration.sys.mjs
 @@ -17,7 +17,9 @@ const lazy = {};
@@ -8942,40 +8494,43 @@ index 3bc1fec..12cf148 100644
    getContentAnalysisService() {
      // Do not use a lazy service getter for this, because tests set up different mocks,
      // so if multiple tests run that call into this we can end up calling into an old mock.
-@@ -679,6 +682,15 @@ export var DownloadIntegration = {
+@@ -679,6 +682,8 @@ export var DownloadIntegration = {
      }
    },
  
-+#else
-+  async shouldBlockForContentAnalysis() {
-+    return {
-+      verdict: Ci.nsIApplicationReputationService.VERDICT_SAFE,
-+      shouldBlock: false,
-+    };
-+  },
 +#endif
 +
    /**
     * Performs platform-specific operations when a download is done.
     *
 diff --git a/toolkit/components/downloads/moz.build b/toolkit/components/downloads/moz.build
-index f41b65e..fe663d7 100644
+index f41b65e..dd8f327 100644
 --- a/toolkit/components/downloads/moz.build
 +++ b/toolkit/components/downloads/moz.build
-@@ -33,7 +33,6 @@ if CONFIG["OS_ARCH"] == "WINNT":
+@@ -32,8 +32,6 @@ if CONFIG["OS_ARCH"] == "WINNT":
+     ]
  
  EXTRA_JS_MODULES += [
-     "DownloadCore.sys.mjs",
+-    "DownloadCore.sys.mjs",
 -    "DownloadIntegration.sys.mjs",
      "DownloadLegacy.sys.mjs",
      "DownloadList.sys.mjs",
      "DownloadPaths.sys.mjs",
-@@ -59,3 +58,5 @@ with Files("**"):
+@@ -47,7 +45,7 @@ XPCOM_MANIFESTS += [
+ ]
+ 
+ if CONFIG["MOZ_PLACES"]:
+-    EXTRA_JS_MODULES += [
++    EXTRA_PP_JS_MODULES += [
+         "DownloadHistory.sys.mjs",
+     ]
+ 
+@@ -59,3 +57,5 @@ with Files("**"):
  SOURCE_HEADERS += [
      "DownloadPlatform.h",
  ]
 +
-+EXTRA_PP_JS_MODULES += ["DownloadIntegration.sys.mjs"]
++EXTRA_PP_JS_MODULES += ["DownloadCore.sys.mjs", "DownloadIntegration.sys.mjs"]
 diff --git a/toolkit/components/extensions/ext-toolkit.json b/toolkit/components/extensions/ext-toolkit.json
 index 38a435e..7933322 100644
 --- a/toolkit/components/extensions/ext-toolkit.json
@@ -9631,148 +9186,6 @@ index 4ebe9c3..5965642 100644
      if (this.#initializationPromise) {
        this.log("rust storage already initialized");
      } else {
-diff --git a/toolkit/components/pdfjs/content/PdfJsParent.sys.mjs b/toolkit/components/pdfjs/content/PdfJsParent.sys.mjs
-index f2f082c..98f0122 100644
---- a/toolkit/components/pdfjs/content/PdfJsParent.sys.mjs
-+++ b/toolkit/components/pdfjs/content/PdfJsParent.sys.mjs
-@@ -21,14 +21,24 @@ const lazy = {};
- 
- ChromeUtils.defineESModuleGetters(lazy, {
-   clearTimeout: "resource://gre/modules/Timer.sys.mjs",
-+#ifdef MOZ_ML
-   createEngine: "chrome://global/content/ml/EngineProcess.sys.mjs",
-+#endif
-   IndexedDB: "resource://gre/modules/IndexedDB.sys.mjs",
-+#ifdef MOZ_ML
-   MLUninstallService: "chrome://global/content/ml/Utils.sys.mjs",
-+#endif
-+#ifdef MOZ_ML
-   MultiProgressAggregator: "chrome://global/content/ml/Utils.sys.mjs",
-+#endif
-   PdfJsFeaturesNotification:
-     "resource://pdf.js/PdfJsFeaturesNotification.sys.mjs",
-+#ifdef MOZ_ML
-   PdfJsGuessAltTextFeature: "resource://pdf.js/PdfJsAIFeature.sys.mjs",
-+#endif
-+#ifdef MOZ_ML
-   Progress: "chrome://global/content/ml/Utils.sys.mjs",
-+#endif
-   NimbusFeatures: "resource://nimbus/ExperimentAPI.sys.mjs",
-   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-   SetClipboardSearchString: "resource://gre/modules/Finder.sys.mjs",
-@@ -124,6 +134,7 @@ export function filterCertsForView(data) {
-   return certs.length ? certs : null;
- }
- 
-+#ifdef MOZ_ML
- function stubAltTextInference() {
-   return (
-     Cu.isInAutomation &&
-@@ -169,6 +180,8 @@ export function validateMLGuessRequest(request) {
-   );
- }
- 
-+#endif
-+
- export class PdfJsParent extends JSWindowActorParent {
-   #signatureStorageChangedObserver = null;
- 
-@@ -239,14 +252,20 @@ export class PdfJsParent extends JSWindowActorParent {
-         return this._recordExposure();
-       case "PDFJS:Parent:reportTelemetry":
-         return this._reportTelemetry(aMsg);
-+#ifdef MOZ_ML
-       case "PDFJS:Parent:mlGuess":
-         return this._mlGuess(aMsg);
-+#endif
-       case "PDFJS:Parent:setPreferences":
-         return this._setPreferences(aMsg);
-+#ifdef MOZ_ML
-       case "PDFJS:Parent:loadAIEngine":
-         return this._loadAIEngine(aMsg);
-+#endif
-+#ifdef MOZ_ML
-       case "PDFJS:Parent:mlDelete":
-         return this._mlDelete(aMsg);
-+#endif
-       case "PDFJS:Parent:updatedPreference":
-         return this._updatedPreference(aMsg);
-       case "PDFJS:Parent:handleSignature":
-@@ -592,6 +611,7 @@ export class PdfJsParent extends JSWindowActorParent {
-     PdfJsTelemetry.report(data);
-   }
- 
-+#ifdef MOZ_ML
-   async _mlGuess({ data }) {
-     const { service, request } = data ?? {};
-     if (service !== IMAGE_TO_TEXT_TASK || !validateMLGuessRequest(request)) {
-@@ -784,6 +804,8 @@ export class PdfJsParent extends JSWindowActorParent {
-     }
-   }
- 
-+#endif
-+
-   _saveURL(aMsg) {
-     const { blobUrl, originalUrl, filename, isModified } = aMsg.data;
-     this.browser.documentGlobal.saveURL(
-diff --git a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
-index 14155ac..adea876 100644
---- a/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
-+++ b/toolkit/components/pdfjs/content/PdfStreamConverter.sys.mjs
-@@ -227,12 +227,16 @@ class PrefObserver {
-         type: "bool",
-         dispatchToContent: true,
-         dispatchToParent: true,
-+        getValue: () =>
-+          AppConstants.MOZ_ML && Services.prefs.getBoolPref("pdfjs.enableGuessAltText", false),
-       });
-       this.#prefs.set("pdfjs.enableAltTextModelDownload", {
-         name: "enableAltTextModelDownload",
-         type: "bool",
-         dispatchToContent: true,
-         dispatchToParent: true,
-+        getValue: () =>
-+          AppConstants.MOZ_ML && Services.prefs.getBoolPref("pdfjs.enableAltTextModelDownload", false),
-       });
- 
-       // Once the experiment for new alt-text stuff is removed, we can remove this.
-@@ -253,6 +257,8 @@ class PrefObserver {
-         name: "browser.ml.enable",
-         type: "bool",
-         dispatchToParent: true,
-+        getValue: () =>
-+          AppConstants.MOZ_ML && Services.prefs.getBoolPref("browser.ml.enable", false),
-       });
-       // Reaching the impression limit must not close open bars.
-       this.#prefs.set(lazy.PdfJsFeaturesNotification.IMPRESSION_COUNT_PREF, {
-@@ -866,7 +872,10 @@ class ChromeActions {
-         prefValue = prefs[key];
-       switch (typeof prefValue) {
-         case "boolean":
--          currentPrefs[key] = Services.prefs.getBoolPref(prefName, prefValue);
-+          currentPrefs[key] =
-+            (AppConstants.MOZ_ML ||
-+              !["enableGuessAltText", "enableAltTextModelDownload"].includes(key)) &&
-+            Services.prefs.getBoolPref(prefName, prefValue);
-           break;
-         case "number":
-           currentPrefs[key] = Services.prefs.getIntPref(prefName, prefValue);
-diff --git a/toolkit/components/pdfjs/jar.mn b/toolkit/components/pdfjs/jar.mn
-index 523c848..da3cd12 100644
---- a/toolkit/components/pdfjs/jar.mn
-+++ b/toolkit/components/pdfjs/jar.mn
-@@ -29,8 +29,10 @@ pdfjs.jar:
-  content/web/images/gv-toolbarButton-download.svg	(content/web/images/gv-toolbarButton-download.svg)
-  content/web/images/gv-editor-toolbar-close.svg   (content/web/images/gv-editor-toolbar-close.svg)
- #else
-+#ifdef MOZ_ML
-  content/PdfJsAIFeature.sys.mjs (content/PdfJsAIFeature.sys.mjs)
-- content/PdfJsParent.sys.mjs (content/PdfJsParent.sys.mjs)
-+#endif
-+* content/PdfJsParent.sys.mjs (content/PdfJsParent.sys.mjs)
-  content/PdfJsChild.sys.mjs (content/PdfJsChild.sys.mjs)
-  content/PdfJsContextMenu.sys.mjs (content/PdfJsContextMenu.sys.mjs)
-  content/PdfEmbedFallbackParent.sys.mjs (content/PdfEmbedFallbackParent.sys.mjs)
 diff --git a/toolkit/components/places/moz.build b/toolkit/components/places/moz.build
 index 71e4269..00fca73 100644
 --- a/toolkit/components/places/moz.build
@@ -9913,28 +9326,41 @@ index 67fe7bd..8d09300 100644
      }
      return id;
 diff --git a/toolkit/content/aboutSupport.js b/toolkit/content/aboutSupport.js
-index bf5cd7a..dee3fb9 100644
+index bf5cd7a..2ccd056 100644
 --- a/toolkit/content/aboutSupport.js
 +++ b/toolkit/content/aboutSupport.js
-@@ -1451,7 +1451,7 @@ var snapshotFormatters = {
+@@ -1450,6 +1450,7 @@ var snapshotFormatters = {
+     $("remote-debugging-url").textContent = data.url;
    },
  
++#ifdef MOZ_CONTENT_ANALYSIS
    contentAnalysis(data) {
--    if (AppConstants.platform == "android") {
-+    if (!AppConstants.MOZ_CONTENT_ANALYSIS || AppConstants.platform == "android") {
+     if (AppConstants.platform == "android") {
        return;
+@@ -1463,6 +1464,7 @@ var snapshotFormatters = {
+       $("content-analysis-request-count").textContent = data.requestCount;
      }
-     $("content-analysis-active").textContent = data.active;
-@@ -1484,6 +1484,9 @@ var snapshotFormatters = {
+   },
++#endif
+ 
+   accessibility(data) {
+     $("a11y-activated").textContent = data.isActive;
+@@ -1483,6 +1485,7 @@ var snapshotFormatters = {
+     $("startup-cache-wrote-to-disk-cache").textContent = data.WroteToDiskCache;
    },
  
++#ifdef MOZ_PDFJS
    pdfjs(data) {
-+    if (!AppConstants.MOZ_PDFJS) {
-+      return;
-+    }
      $("pdfjs-version-box").textContent = data.version;
      $("pdfjs-enabled-box").textContent = data.enabled;
-     $("pdfjs-enabled-annotation-editor-box").textContent =
+@@ -1492,6 +1495,7 @@ var snapshotFormatters = {
+     $("pdfjs-open-attachments-inline-box").textContent =
+       data.openPdfAttachmentsInline;
+   },
++#endif
+ 
+   libraryVersions(data) {
+     let trs = [
 diff --git a/toolkit/content/aboutSupport.xhtml b/toolkit/content/aboutSupport.xhtml
 index b950f88..7870640 100644
 --- a/toolkit/content/aboutSupport.xhtml
@@ -9965,9 +9391,18 @@ index b950f88..7870640 100644
  
        <h2 class="major-section" id="content-analysis" data-l10n-id="content-analysis-title"/>
 diff --git a/toolkit/content/jar.mn b/toolkit/content/jar.mn
-index b68ce16..e32b9db 100644
+index b68ce16..8a55743 100644
 --- a/toolkit/content/jar.mn
 +++ b/toolkit/content/jar.mn
+@@ -38,7 +38,7 @@ toolkit.jar:
+    content/global/aboutRestricted/aboutRestricted.mjs (aboutRestricted/aboutRestricted.mjs)
+    content/global/aboutRestricted/aboutRestricted.html (aboutRestricted/aboutRestricted.html)
+    content/global/aboutRestricted/aboutRestricted.css (aboutRestricted/aboutRestricted.css)
+-   content/global/aboutSupport.js
++*  content/global/aboutSupport.js
+ *  content/global/aboutSupport.xhtml
+ #ifndef MOZ_GLEAN_ANDROID
+    content/global/aboutGlean.js
 @@ -95,7 +95,7 @@ toolkit.jar:
     content/global/elements/autocomplete-input.js              (widgets/autocomplete-input.js)
     content/global/elements/autocomplete-popup.js              (widgets/autocomplete-popup.js)
@@ -10179,10 +9614,10 @@ index 4b6ed27..4ba7bf4 100644
    JSWINDOWACTORS.ColorPicker = {
      parent: {
 diff --git a/toolkit/modules/AppConstants.sys.mjs b/toolkit/modules/AppConstants.sys.mjs
-index 22d75f0..22aa851 100644
+index 22d75f0..e71497f 100644
 --- a/toolkit/modules/AppConstants.sys.mjs
 +++ b/toolkit/modules/AppConstants.sys.mjs
-@@ -38,6 +38,22 @@ export var AppConstants = Object.freeze({
+@@ -38,6 +38,20 @@ export var AppConstants = Object.freeze({
  
    MOZ_DEV_EDITION: @MOZ_DEV_EDITION_BOOL@,
  
@@ -10195,8 +9630,6 @@ index 22d75f0..22aa851 100644
 +  MOZ_FXA: @MOZ_FXA_BOOL@,
 +
 +  MOZ_UITOUR: @MOZ_UITOUR_BOOL@,
-+
-+  MOZ_SCREENSHOTS: @MOZ_SCREENSHOTS_BOOL@,
 +
 +  MOZ_PAGEDATA: @MOZ_PAGEDATA_BOOL@,
 +
@@ -10221,31 +9654,51 @@ index 9de1144..0709f32 100644
        case this.PromoType.VPN:
        case this.PromoType.PIN:
 diff --git a/toolkit/modules/Troubleshoot.sys.mjs b/toolkit/modules/Troubleshoot.sys.mjs
-index 1105ca1..2c5b4bd 100644
+index 1105ca1..8bcd08f 100644
 --- a/toolkit/modules/Troubleshoot.sys.mjs
 +++ b/toolkit/modules/Troubleshoot.sys.mjs
-@@ -942,6 +942,10 @@ var dataProviders = {
+@@ -8,7 +8,9 @@ import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++#ifdef MOZ_PDFJS
+   PDFJS_VERSION: "resource://pdf.js/PdfJsVersion.sys.mjs",
++#endif
+   PlacesDBUtils: "resource://gre/modules/PlacesDBUtils.sys.mjs",
+ });
+ 
+@@ -941,6 +943,7 @@ var dataProviders = {
+     });
    },
  
++#ifdef MOZ_PDFJS
    pdfjs: function pdfjs(done) {
-+    if (!AppConstants.MOZ_PDFJS) {
-+      done({ enabled: false });
-+      return;
-+    }
      done({
        version: lazy.PDFJS_VERSION,
-       enabled: !Services.prefs.getBoolPref("pdfjs.disabled", false),
-@@ -999,6 +1003,10 @@ var dataProviders = {
+@@ -954,6 +957,7 @@ var dataProviders = {
+       ),
+     });
+   },
++#endif
+ 
+   libraryVersions: function libraryVersions(done) {
+     let data = {};
+@@ -998,6 +1002,7 @@ var dataProviders = {
+     });
    },
  
++#ifdef MOZ_CONTENT_ANALYSIS
    contentAnalysis: async function contentAnalysis(done) {
-+    if (!AppConstants.MOZ_CONTENT_ANALYSIS) {
-+      done();
-+      return;
-+    }
      const contentAnalysis = Cc["@mozilla.org/contentanalysis;1"].getService(
        Ci.nsIContentAnalysis
-     );
+@@ -1015,6 +1020,7 @@ var dataProviders = {
+       requestCount: info.requestCount,
+     });
+   },
++#endif
+ 
+   async normandy(done) {
+     if (!AppConstants.MOZ_NORMANDY) {
 diff --git a/toolkit/modules/jar.mn b/toolkit/modules/jar.mn
 index 2fd575c..4bb1bc4 100644
 --- a/toolkit/modules/jar.mn
@@ -10260,7 +9713,7 @@ index 2fd575c..4bb1bc4 100644
 +  content/global/ml/StopWords.sys.mjs (../components/ml/content/nlp/StopWords.sys.mjs)
 +#endif
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 399188a..709f7f6 100644
+index 399188a..7e09730 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
 @@ -150,7 +150,6 @@ with Files("docs/**"):
@@ -10271,15 +9724,24 @@ index 399188a..709f7f6 100644
      "AppMenuNotifications.sys.mjs",
      "AppServicesTracing.sys.mjs",
      "AsyncPrefs.sys.mjs",
-@@ -254,6 +253,7 @@ else:
+@@ -211,7 +210,6 @@ EXTRA_JS_MODULES += [
+     "Sqlite.sys.mjs",
+     "SubDialog.sys.mjs",
+     "Timer.sys.mjs",
+-    "Troubleshoot.sys.mjs",
+     "UpdateUtils.sys.mjs",
+     "URLKeywordAnalyzer.sys.mjs",
+     "URLKeywordStopWords.sys.mjs",
+@@ -254,6 +252,8 @@ else:
      DEFINES["HAVE_SHELL_SERVICE_BOOL"] = "false"
  
  EXTRA_PP_JS_MODULES += [
++    "Troubleshoot.sys.mjs",
 +    "ActorManagerParent.sys.mjs",
      "AppConstants.sys.mjs",
  ]
  # `AppConstants.sys.mjs` does `#include @TOPOBJDIR@/source-repo.h` and
-@@ -331,6 +331,14 @@ for var in (
+@@ -331,6 +331,13 @@ for var in (
      "MOZILLA_OFFICIAL",
      "MOZ_OFFICIAL_BRANDING",
      "MOZ_DEV_EDITION",
@@ -10288,17 +9750,16 @@ index 399188a..709f7f6 100644
 +    "MOZ_PDFJS",
 +    "MOZ_FXA",
 +    "MOZ_UITOUR",
-+    "MOZ_SCREENSHOTS",
 +    "MOZ_PAGEDATA",
 +    "MOZ_REFERRALS",
      "MOZ_SERVICES_SYNC",
      "MOZ_DATA_REPORTING",
      "MOZ_SANDBOX",
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
-index ad629b0..9ebcf73 100644
+index ad629b0..dcb3a00 100644
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
-@@ -2,6 +2,22 @@
+@@ -2,6 +2,23 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -10313,6 +9774,7 @@ index ad629b0..9ebcf73 100644
 +set_config("MOZ_ML", moz_ml)
 +set_define("MOZ_ML", True, when=moz_ml)
 +
++imply_option("--enable-pdfjs", False, reason="--disable-ml", when=~moz_ml)
 +option("--disable-pdfjs", help="Do not build the built-in PDF viewer")
 +moz_pdfjs = depends("--enable-pdfjs")(lambda value: bool(value))
 +set_config("MOZ_PDFJS", moz_pdfjs)
@@ -10321,7 +9783,7 @@ index ad629b0..9ebcf73 100644
  # App-specific project settings
  
  
-@@ -1144,14 +1160,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
+@@ -1144,14 +1161,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
      return is_android and not debug and not is_nightly
  
  
@@ -10343,7 +9805,7 @@ index ad629b0..9ebcf73 100644
  
  
  @depends(toolkit)
-@@ -4602,7 +4618,7 @@ def onnxruntime_task_name(target):
+@@ -4602,7 +4619,7 @@ def onnxruntime_task_name(target):
      return f"onnxruntime-{target}"
  
  
@@ -10352,7 +9814,7 @@ index ad629b0..9ebcf73 100644
      option(
          "--with-onnx-runtime",
          nargs="?",
-@@ -4650,7 +4666,7 @@ with only_when(~artifact_builds):
+@@ -4650,7 +4667,7 @@ with only_when(~artifact_builds):
      set_config("ONNX_RUNTIME", onnx_runtime_path)
      set_define("ONNX_RUNTIME", onnx_runtime_path)
  
