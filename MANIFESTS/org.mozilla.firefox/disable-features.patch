@@ -1420,10 +1420,29 @@ index 17f9d8e..571cc2f 100644
      lazy.AIWindow.shouldOpenAsSmartWindow() &&
      lazy.AuthProvider.hasToUConsent
 diff --git a/browser/components/BrowserGlue.sys.mjs b/browser/components/BrowserGlue.sys.mjs
-index ea26e8e..0e06f9b 100644
+index ea26e8e..6e6e312 100644
 --- a/browser/components/BrowserGlue.sys.mjs
 +++ b/browser/components/BrowserGlue.sys.mjs
-@@ -320,7 +320,9 @@ BrowserGlue.prototype = {
+@@ -110,11 +110,13 @@ if (AppConstants.ENABLE_WEBDRIVER) {
+ 
+ const PREF_PDFJS_ISDEFAULT_CACHE_STATE = "pdfjs.enabledCache.state";
+ 
+-ChromeUtils.defineLazyGetter(
+-  lazy,
+-  "WeaveService",
+-  () => Cc["@mozilla.org/weave/service;1"].getService().wrappedJSObject
+-);
++if (AppConstants.MOZ_SERVICES_SYNC) {
++  ChromeUtils.defineLazyGetter(
++    lazy,
++    "WeaveService",
++    () => Cc["@mozilla.org/weave/service;1"].getService().wrappedJSObject
++  );
++}
+ 
+ if (AppConstants.MOZ_CRASHREPORTER) {
+   ChromeUtils.defineESModuleGetters(lazy, {
+@@ -320,7 +322,9 @@ BrowserGlue.prototype = {
          // parent only: configure default prefs, set up pref observers, register
          // pdf content handler, and initializes parent side message manager
          // shim for privileged api access.
@@ -1434,7 +1453,7 @@ index ea26e8e..0e06f9b 100644
  
          // Allow certain viewable internally types to be opened from downloads.
          lazy.DownloadsViewableInternally.register();
-@@ -413,7 +415,10 @@ BrowserGlue.prototype = {
+@@ -413,7 +417,10 @@ BrowserGlue.prototype = {
      // handle any UI migration
      this._migrateUI();
  
@@ -1446,7 +1465,19 @@ index ea26e8e..0e06f9b 100644
        lazy.PdfJs.checkIsDefault(this._isNewProfile);
      }
  
-@@ -811,7 +816,9 @@ BrowserGlue.prototype = {
+@@ -733,7 +740,10 @@ BrowserGlue.prototype = {
+     this._checkForOldBuildUpdates();
+ 
+     // Check if Sync is configured
+-    if (Services.prefs.prefHasUserValue("services.sync.username")) {
++    if (
++      AppConstants.MOZ_SERVICES_SYNC &&
++      Services.prefs.prefHasUserValue("services.sync.username")
++    ) {
+       lazy.WeaveService.init();
+     }
+ 
+@@ -811,7 +821,9 @@ BrowserGlue.prototype = {
      lazy.SearchSERPTelemetry.init();
  
      lazy.Interactions.init();
@@ -1457,7 +1488,7 @@ index ea26e8e..0e06f9b 100644
      lazy.ExtensionsUI.init();
  
      let signingRequired;
-@@ -1040,6 +1047,13 @@ BrowserGlue.prototype = {
+@@ -1040,6 +1052,13 @@ BrowserGlue.prototype = {
        {
          name: "doh-rollout.trrRacer.run",
          task: () => {
@@ -1471,7 +1502,7 @@ index ea26e8e..0e06f9b 100644
            let enabledPref = "doh-rollout.trrRace.enabled";
            let completePref = "doh-rollout.trrRace.complete";
  
-@@ -1084,6 +1098,9 @@ BrowserGlue.prototype = {
+@@ -1084,6 +1103,9 @@ BrowserGlue.prototype = {
        {
          name: "ASRouterNewTabHook.createInstance",
          task: () => {
@@ -1481,7 +1512,15 @@ index ea26e8e..0e06f9b 100644
            lazy.ASRouterNewTabHook.createInstance(lazy.ASRouterDefaultConfig());
          },
        },
-@@ -1539,6 +1556,9 @@ BrowserGlue.prototype = {
+@@ -1127,6 +1149,7 @@ BrowserGlue.prototype = {
+       // Schedule a sync (if enabled) after we've loaded
+       {
+         name: "WeaveService",
++        condition: AppConstants.MOZ_SERVICES_SYNC,
+         task: async () => {
+           if (lazy.WeaveService.enabled) {
+             await lazy.WeaveService.whenLoaded();
+@@ -1539,6 +1562,9 @@ BrowserGlue.prototype = {
    },
  
    async _showSetToDefaultSpotlight(message, browser) {
@@ -1491,7 +1530,7 @@ index ea26e8e..0e06f9b 100644
      let shown;
      try {
        shown = await lazy.Spotlight.showSpotlightDialog(browser, message);
-@@ -1659,6 +1679,9 @@ BrowserGlue.prototype = {
+@@ -1659,6 +1685,9 @@ BrowserGlue.prototype = {
        lazy.DefaultBrowserCheck.prompt(win);
      }
  
@@ -3967,10 +4006,18 @@ index df1663c..f5c2564 100644
    let category = aCategory || hash.substring(1) || kDefaultCategoryInternalName;
  
 diff --git a/browser/components/preferences/preferences.xhtml b/browser/components/preferences/preferences.xhtml
-index a91a2b0..26562c4 100644
+index a91a2b0..fe959bd 100644
 --- a/browser/components/preferences/preferences.xhtml
 +++ b/browser/components/preferences/preferences.xhtml
-@@ -44,7 +44,6 @@
+@@ -38,13 +38,14 @@
+   <link rel="stylesheet" href="chrome://browser/content/preferences/widgets/setting-group.css" />
+   <link rel="stylesheet" href="chrome://browser/content/preferences/widgets/setting-pane.css" />
+   <link rel="stylesheet" href="chrome://browser/content/preferences/widgets/setting-control.css" />
++#ifdef MOZ_FXA
+   <link rel="stylesheet" href="chrome://browser/content/ipprotection/vpn-site-rules-list.css" />
++#endif
+ 
+   <link rel="localization" href="branding/brand.ftl"/>
    <link rel="localization" href="browser/browser.ftl"/>
      <!-- Used by fontbuilder.js -->
    <link rel="localization" href="browser/preferences/fonts.ftl"/>
@@ -3978,7 +4025,7 @@ index a91a2b0..26562c4 100644
    <link rel="localization" href="browser/preferences/preferences.ftl"/>
    <link rel="localization" href="toolkit/branding/brandings.ftl"/>
    <link rel="localization" href="toolkit/firefoxlabs/features.ftl"/>
-@@ -97,12 +96,8 @@
+@@ -97,12 +98,8 @@
    <script type="module" src="chrome://browser/content/preferences/widgets/security-privacy-card.mjs"></script>
    <script type="module" src="chrome://global/content/elements/moz-input-color.mjs"></script>
    <script type="module" src="chrome://browser/content/usercontext/container-select.mjs"></script>
@@ -3991,7 +4038,7 @@ index a91a2b0..26562c4 100644
  </head>
  
  <html:body xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
-@@ -121,12 +116,6 @@
+@@ -121,12 +118,6 @@
          iconsrc="chrome://browser/skin/preferences/category-general.svg"
          data-l10n-id="pane-general-title">
        </html:moz-page-nav-button>
@@ -4004,7 +4051,7 @@ index a91a2b0..26562c4 100644
        <html:moz-page-nav-button id="category-home"
          view="paneHome"
          iconsrc="chrome://browser/skin/home.svg"
-@@ -142,11 +131,6 @@
+@@ -142,11 +133,6 @@
          iconsrc="chrome://browser/skin/preferences/category-privacy-security.svg"
          data-l10n-id="pane-privacy-title3">
        </html:moz-page-nav-button>
@@ -4016,7 +4063,7 @@ index a91a2b0..26562c4 100644
        <html:moz-page-nav-button id="category-appearance"
          view="paneAppearance"
          iconsrc="chrome://global/skin/icons/eye.svg"
-@@ -173,39 +157,21 @@
+@@ -173,39 +159,21 @@
          iconsrc="chrome://browser/skin/translations.svg"
          data-l10n-id="pane-languages-title2">
        </html:moz-page-nav-button>
@@ -4056,7 +4103,7 @@ index a91a2b0..26562c4 100644
  
        <!-- Footer links -->
        <html:moz-page-nav-button id="addonsButton"
-@@ -255,8 +221,6 @@
+@@ -255,8 +223,6 @@
  #include main.inc.xhtml
  #include search.inc.xhtml
  #include privacy.inc.xhtml
