@@ -1404,9 +1404,18 @@ index 3b8782f..295dc4e 100644
  
    let supportMenu = Services.policies.getSupportMenu();
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
-index 1583e51..78daa57 100644
+index 1583e51..6b39403 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
+@@ -33,7 +33,7 @@ browser.jar:
+         content/browser/aboutTabCrashed.js            (content/aboutTabCrashed.js)
+         content/browser/aboutTabCrashed.xhtml         (content/aboutTabCrashed.xhtml)
+         content/browser/blanktab.html                 (content/blanktab.html)
+-        content/browser/browser.js                    (content/browser.js)
++*       content/browser/browser.js                    (content/browser.js)
+ *       content/browser/browser.xhtml                 (content/browser.xhtml)
+         content/browser/browser-a11yUtils.js          (content/browser-a11yUtils.js)
+         content/browser/browser-addons.js             (content/browser-addons.js)
 @@ -59,7 +59,9 @@ browser.jar:
          content/browser/browser-siteIdentity.js             (content/browser-siteIdentity.js)
          content/browser/browser-sitePermissionPanel.js      (content/browser-sitePermissionPanel.js)
@@ -5852,10 +5861,10 @@ index 068b070..982605d 100644
        // gSync sets #context_sendTabToDevice's label dynamically (device / mobile
        // / count), so the static data-alt-l10n-id mechanism can't own it; apply
 diff --git a/browser/components/tabbrowser/content/tabgroup-menu.js b/browser/components/tabbrowser/content/tabgroup-menu.js
-index 2ccce2a..dee8b89 100644
+index 2ccce2a..7e9d53b 100644
 --- a/browser/components/tabbrowser/content/tabgroup-menu.js
 +++ b/browser/components/tabbrowser/content/tabgroup-menu.js
-@@ -13,11 +13,10 @@
+@@ -13,24 +13,16 @@
    const { TabStateFlusher } = ChromeUtils.importESModule(
      "moz-src:///browser/components/sessionstore/TabStateFlusher.sys.mjs"
    );
@@ -5869,7 +5878,30 @@ index 2ccce2a..dee8b89 100644
      AIWindow:
        "moz-src:///browser/components/aiwindow/ui/modules/AIWindow.sys.mjs",
      AIWindowMenu:
-@@ -537,7 +536,7 @@
+       "moz-src:///browser/components/aiwindow/ui/modules/AIWindowMenu.sys.mjs",
+   });
+ 
+-  ChromeUtils.importESModule(
+-    "chrome://browser/content/genai/content/model-optin.mjs",
+-    {
+-      global: "current",
+-    }
+-  );
+-
+   class MozTabbrowserTabGroupMenu extends MozXULElement {
+     static COLORS = [
+       "blue",
+@@ -363,6 +355,9 @@
+ 
+     constructor() {
+       super();
++      if (!AppConstants.MOZ_ML) {
++        return;
++      }
+       XPCOMUtils.defineLazyPreferenceGetter(
+         this,
+         "smartTabGroupsFeatureConfigEnabled",
+@@ -537,7 +532,7 @@
        });
  
        this.#commandButtons.shareTabGroup.addEventListener("command", () => {
@@ -5878,7 +5910,7 @@ index 2ccce2a..dee8b89 100644
          this.close();
        });
  
-@@ -559,6 +558,7 @@
+@@ -559,6 +554,7 @@
  
      get smartTabGroupsEnabled() {
        return (
@@ -5886,7 +5918,26 @@ index 2ccce2a..dee8b89 100644
          Services.locale.appLocaleAsBCP47.startsWith("en") &&
          this.smartTabGroupsUserEnabled &&
          this.smartTabGroupsFeatureConfigEnabled &&
-@@ -1029,12 +1029,12 @@
+@@ -569,6 +565,7 @@
+ 
+     get smartTabGroupsPrefEnabled() {
+       return (
++        AppConstants.MOZ_ML &&
+         this.smartTabGroupsUserEnabled &&
+         this.smartTabGroupsFeatureConfigEnabled &&
+         this.smartTabGroupsOptin
+@@ -673,6 +670,10 @@
+       if (!this.smartTabGroupsEnabled || this.#smartTabGroupsInitiated) {
+         return;
+       }
++      ChromeUtils.importESModule(
++        "chrome://browser/content/genai/content/model-optin.mjs",
++        { global: "current" }
++      );
+       const { SmartTabGroupingManager } = ChromeUtils.importESModule(
+         "moz-src:///browser/components/tabbrowser/SmartTabGrouping.sys.mjs"
+       );
+@@ -1029,12 +1030,12 @@
        }
  
        this.#commandButtons.shareTabGroup.hidden =
