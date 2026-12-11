@@ -2614,7 +2614,7 @@ index c8f9d8a..2a57cb4 100644
 +#endif
      content/browser/firefoxview/view-recentlyclosed.svg (content/view-recentlyclosed.svg)
 diff --git a/browser/components/firefoxview/moz.build b/browser/components/firefoxview/moz.build
-index 808e38f..5c66123 100644
+index 808e38f..1a6020e 100644
 --- a/browser/components/firefoxview/moz.build
 +++ b/browser/components/firefoxview/moz.build
 @@ -8,9 +8,14 @@ with Files("**"):
@@ -2640,9 +2640,9 @@ index 808e38f..5c66123 100644
 +
 +if CONFIG["MOZ_SERVICES_SYNC"]:
 +    EXTRA_JS_MODULES += [
-+        "SyncedTabsController.sys.mjs",
 +        "firefox-view-synced-tabs-error-handler.sys.mjs",
 +        "firefox-view-tabs-setup-manager.sys.mjs",
++        "SyncedTabsController.sys.mjs",
 +    ]
 diff --git a/browser/components/firefoxview/opentabs.mjs b/browser/components/firefoxview/opentabs.mjs
 index e5ea67c..ef00097 100644
@@ -6123,7 +6123,7 @@ index 64f3f0d..95090e1 100644
          content/browser/urlbar/UrlbarChildTelemetry.mjs    (content/UrlbarChildTelemetry.mjs)
          content/browser/urlbar/UrlbarContentUtils.mjs      (content/UrlbarContentUtils.mjs)
 diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
-index fad4b88..c5c898e 100644
+index fad4b88..74a30d4 100644
 --- a/browser/components/urlbar/moz.build
 +++ b/browser/components/urlbar/moz.build
 @@ -28,7 +28,6 @@ MOZ_SRC_FILES += [
@@ -6166,10 +6166,10 @@ index fad4b88..c5c898e 100644
 +
 +if CONFIG["MOZ_ML"]:
 +    MOZ_SRC_FILES += [
-+        "UrlbarProviderAiChat.sys.mjs",
-+        "UrlbarProviderSemanticHistorySearch.sys.mjs",
 +        "private/MLSuggest.sys.mjs",
 +        "private/SuggestBackendMl.sys.mjs",
++        "UrlbarProviderAiChat.sys.mjs",
++        "UrlbarProviderSemanticHistorySearch.sys.mjs",
 +    ]
 +
 +if CONFIG["MOZ_SERVICES_SYNC"]:
@@ -9713,7 +9713,7 @@ index 2fd575c..4bb1bc4 100644
 +  content/global/ml/StopWords.sys.mjs (../components/ml/content/nlp/StopWords.sys.mjs)
 +#endif
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 399188a..7e09730 100644
+index 399188a..4525d93 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
 @@ -150,7 +150,6 @@ with Files("docs/**"):
@@ -9732,15 +9732,16 @@ index 399188a..7e09730 100644
      "UpdateUtils.sys.mjs",
      "URLKeywordAnalyzer.sys.mjs",
      "URLKeywordStopWords.sys.mjs",
-@@ -254,6 +252,8 @@ else:
+@@ -254,7 +252,9 @@ else:
      DEFINES["HAVE_SHELL_SERVICE_BOOL"] = "false"
  
  EXTRA_PP_JS_MODULES += [
-+    "Troubleshoot.sys.mjs",
 +    "ActorManagerParent.sys.mjs",
      "AppConstants.sys.mjs",
++    "Troubleshoot.sys.mjs",
  ]
  # `AppConstants.sys.mjs` does `#include @TOPOBJDIR@/source-repo.h` and
+ # `#include @TOPOBJDIR@/buildid.h`. The preprocessor opens those at
 @@ -331,6 +331,13 @@ for var in (
      "MOZILLA_OFFICIAL",
      "MOZ_OFFICIAL_BRANDING",
