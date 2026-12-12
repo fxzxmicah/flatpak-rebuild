@@ -64,7 +64,7 @@
       "run-tests": true,
       "test-commands": [
         "./mach xpcshell-test --sequential browser/components/tests/unit/test_downstream_features.js",
-        "MOZ_LOG=PageMessages:5 ./mach mochitest --headless --setpref=remote.log.level=Trace --debugger=gdb --debugger-args=\"--batch --return-child-result -ex 'set debuginfod enabled off' -ex run -ex 'x/s gMozCrashReason' -ex 'thread apply all bt 20'\" browser/components/preferences/tests/browser_downstream_features.js"
+        "MOZ_LOG=PageMessages:5 ./mach mochitest --headless --setpref=remote.log.level=Trace browser/components/preferences/tests/browser_downstream_features.js"
       ],
       "sources": [
         {
