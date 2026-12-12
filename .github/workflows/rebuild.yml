@@ -31,6 +31,8 @@ jobs:
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:gnome-51
       options: --privileged
+      volumes:
+        - /var/lib/flatpak
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.enumerate.outputs.matrix) }}
