@@ -2494,7 +2494,7 @@ index bda1e73..f4c885c 100644
      "Permissions": {
        "type": "object",
 diff --git a/browser/components/firefoxview/firefoxview.html b/browser/components/firefoxview/firefoxview.html
-index a3ce067..50b2e46 100644
+index a3ce067..ced8479 100644
 --- a/browser/components/firefoxview/firefoxview.html
 +++ b/browser/components/firefoxview/firefoxview.html
 @@ -46,6 +46,7 @@
@@ -2528,20 +2528,22 @@ index a3ce067..50b2e46 100644
      </moz-page-nav>
      <main id="pages" role="application" data-l10n-id="firefoxview-page-label">
        <div class="main-container">
-@@ -79,10 +83,12 @@
+@@ -78,12 +82,14 @@
+             <div>
                <view-recentlyclosed slot="recentlyclosed"></view-recentlyclosed>
              </div>
-             <div>
 +#ifdef MOZ_FXA
+             <div>
                <view-syncedtabs
                  class="sync-ui-item"
                  slot="syncedtabs"
                ></view-syncedtabs>
-+#endif
              </div>
++#endif
            </view-recentbrowsing>
            <view-history name="history" type="page"></view-history>
-@@ -91,12 +97,14 @@
+           <view-opentabs name="opentabs" type="page"></view-opentabs>
+@@ -91,12 +97,16 @@
              name="recentlyclosed"
              type="page"
            ></view-recentlyclosed>
@@ -2551,6 +2553,8 @@ index a3ce067..50b2e46 100644
              name="syncedtabs"
              type="page"
            ></view-syncedtabs>
++#endif
++#ifdef MOZ_ML
            <view-chats name="chats" type="page" hidden></view-chats>
 +#endif
          </named-deck>
@@ -2975,6 +2979,160 @@ index 53043c1..5e512b5 100644
          FirefoxViewHandler.openTab("history");
        } else {
          PlacesCommandHook.showPlacesOrganizer("History");
+diff --git a/browser/components/preferences/PasswordSettingHelpers.mjs b/browser/components/preferences/PasswordSettingHelpers.mjs
+new file mode 100644
+index 0000000..7460bc5
+--- /dev/null
++++ b/browser/components/preferences/PasswordSettingHelpers.mjs
+@@ -0,0 +1,148 @@
++/* This Source Code Form is subject to the terms of the Mozilla Public
++ * License, v. 2.0. If a copy of the MPL was not distributed with this file,
++ * You can obtain one at http://mozilla.org/MPL/2.0/. */
++
++const lazy = {};
++ChromeUtils.defineESModuleGetters(lazy, {
++  AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
++  LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
++  OSKeyStore: "resource://gre/modules/OSKeyStore.sys.mjs",
++});
++
++export class PasswordSettingHelpers {
++  /**
++   * Displays a dialog in which the user can view and modify the list of sites
++   * where passwords are never saved.
++   */
++  static showPasswordExceptions() {
++    let params = {
++      blockVisible: true,
++      sessionVisible: false,
++      allowVisible: false,
++      hideStatusColumn: true,
++      prefilledHost: "",
++      permissionType: "login-saving",
++    };
++    window.gSubDialog.open(
++      "chrome://browser/content/preferences/dialogs/permissions.xhtml",
++      undefined,
++      params
++    );
++  }
++
++  /**
++   * Shows the sites where the user has saved passwords and the associated login
++   * information.
++   */
++  static showPasswords() {
++    let loginManager = window.windowGlobalChild.getActor("LoginManager");
++    loginManager.sendAsyncMessage("PasswordManager:OpenPreferences", {
++      entryPoint: "Preferences",
++    });
++  }
++
++  /**
++   * Displays a dialog in which the primary password may be changed.
++   */
++  static async changeMasterPassword() {
++    // Require OS authentication before the user can set a Primary Password.
++    // OS reauthenticate functionality is not available on Linux yet (bug 1527745)
++    if (
++      !lazy.LoginHelper.isPrimaryPasswordSet() &&
++      lazy.LoginHelper.getOSAuthEnabled()
++    ) {
++      // Uses primary-password-os-auth-dialog-message-win and
++      // primary-password-os-auth-dialog-message-macosx via concatenation:
++      let messageId =
++        "primary-password-os-auth-dialog-message-" + lazy.AppConstants.platform;
++      let [messageText, captionText] = await document.l10n.formatMessages([
++        { id: messageId },
++        { id: "master-password-os-auth-dialog-caption" },
++      ]);
++      let win = Services.wm.getMostRecentBrowserWindow();
++
++      // Note on Glean collection: because OSKeyStore.ensureLoggedIn() is not wrapped in
++      // verifyOSAuth(), it will be documenting "success" for unsupported platforms
++      // and won't record "fail_error", only "fail_user_canceled"
++      let loggedIn = await lazy.OSKeyStore.ensureLoggedIn(
++        messageText.value,
++        captionText.value,
++        win,
++        false
++      );
++      const result = loggedIn.authenticated ? "success" : "fail_user_canceled";
++      Glean.pwmgr.promptShownOsReauth.record({
++        trigger: "toggle_pref_primary_password",
++        result,
++      });
++      if (!loggedIn.authenticated) {
++        return;
++      }
++    }
++    window.gSubDialog.open("chrome://mozapps/content/preferences/changemp.xhtml", {
++      features: "resizable=no",
++      closingCallback: () => {
++        Services.obs.notifyObservers(null, "passwordmgr-primary-pw-changed");
++        PasswordSettingHelpers._initMasterPasswordUI();
++      },
++    });
++  }
++
++  /**
++   * Displays the "remove master password" dialog to allow the user to remove
++   * the current master password.  When the dialog is dismissed, master password
++   * UI is automatically updated.
++   */
++  static async _removeMasterPassword() {
++    const fipsUtils = Cc["@mozilla.org/security/fipsutils;1"].getService(
++      Ci.nsIFIPSUtils
++    );
++    if (fipsUtils.isFIPSEnabled) {
++      let title = document.getElementById("fips-title").textContent;
++      let desc = document.getElementById("fips-desc").textContent;
++      Services.prompt.alert(window, title, desc);
++      PasswordSettingHelpers._initMasterPasswordUI();
++    } else {
++      window.gSubDialog.open("chrome://mozapps/content/preferences/removemp.xhtml", {
++        closingCallback: () => {
++          Services.obs.notifyObservers(null, "passwordmgr-primary-pw-changed");
++          PasswordSettingHelpers._initMasterPasswordUI();
++        },
++      });
++    }
++  }
++
++  /**
++   * Initializes master password UI: the "use master password" checkbox, selects
++   * the master password button to show, and enables/disables it as necessary.
++   * The master password is controlled by various bits of NSS functionality, so
++   * the UI for it can't be controlled by the normal preference bindings.
++   */
++  static _initMasterPasswordUI() {
++    var noMP = !lazy.LoginHelper.isPrimaryPasswordSet();
++
++    // Check if settings-redesign is enabled to determine which UI is active
++    const srdEnabled = Services.prefs.getBoolPref(
++      "browser.settings-redesign.enabled",
++      false
++    );
++
++    const buttonId = srdEnabled
++      ? "changePrimaryPassword"
++      : "changeMasterPassword";
++    const checkboxId = srdEnabled ? "usePrimaryPassword" : "useMasterPassword";
++
++    var button = document.getElementById(buttonId);
++    if (button) {
++      button.disabled = noMP;
++    }
++
++    var checkbox = document.getElementById(checkboxId);
++    if (checkbox) {
++      checkbox.checked = !noMP;
++      checkbox.disabled =
++        (noMP && !Services.policies.isAllowed("createMasterPassword")) ||
++        (!noMP && !Services.policies.isAllowed("removeMasterPassword"));
++    }
++  }
++}
 diff --git a/browser/components/preferences/config/LegacyPaneMappings.mjs b/browser/components/preferences/config/LegacyPaneMappings.mjs
 index e0c4e79..e46c598 100644
 --- a/browser/components/preferences/config/LegacyPaneMappings.mjs
@@ -3568,10 +3726,10 @@ index 57dad70..62af203 100644
     content/browser/preferences/dialogs/vpnSiteRule.js
     content/browser/preferences/dialogs/vpnSiteRule.css
 diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
-index 9eb310a..9d52904 100644
+index 9eb310a..ebeb012 100644
 --- a/browser/components/preferences/jar.mn
 +++ b/browser/components/preferences/jar.mn
-@@ -3,20 +3,22 @@
+@@ -3,20 +3,23 @@
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
  browser.jar:
@@ -3588,6 +3746,7 @@ index 9eb310a..9d52904 100644
     content/browser/preferences/privacy.js
 -   content/browser/preferences/sync.js
 -   content/browser/preferences/moreFromMozilla.js
++   content/browser/preferences/PasswordSettingHelpers.mjs
 +#ifdef MOZ_FXA
     content/browser/preferences/fxaPairDevice.xhtml
     content/browser/preferences/fxaPairDevice.js
@@ -3597,7 +3756,7 @@ index 9eb310a..9d52904 100644
     content/browser/preferences/browser-layout-horizontal.svg
     content/browser/preferences/browser-layout-vertical.svg
     content/browser/preferences/web-appearance-dark.svg
-@@ -24,32 +26,28 @@ browser.jar:
+@@ -24,32 +27,27 @@ browser.jar:
     content/browser/preferences/etp-toggle-promo.svg
     content/browser/preferences/etp-advanced-banner.svg
     content/browser/preferences/spell-check-promo.svg
@@ -3617,7 +3776,7 @@ index 9eb310a..9d52904 100644
 -   content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
     content/browser/preferences/config/default-browser.mjs               (config/default-browser.mjs)
     content/browser/preferences/config/downloads.mjs                     (config/downloads.mjs)
-    content/browser/preferences/config/passwords-autofill.mjs            (config/passwords-autofill.mjs)
+-   content/browser/preferences/config/passwords-autofill.mjs            (config/passwords-autofill.mjs)
 -   content/browser/preferences/config/block-ai-confirmation-dialog.css  (config/block-ai-confirmation-dialog.css)
     content/browser/preferences/config/home-startup.mjs                  (config/home-startup.mjs)
     content/browser/preferences/config/languages.mjs                     (config/languages.mjs)
@@ -4127,9 +4286,18 @@ index a91a2b0..fe959bd 100644
        </vbox>
      </vbox>
 diff --git a/browser/components/preferences/privacy.js b/browser/components/preferences/privacy.js
-index 885d4e1..127b049 100644
+index 885d4e1..6818e19 100644
 --- a/browser/components/preferences/privacy.js
 +++ b/browser/components/preferences/privacy.js
+@@ -15,7 +15,7 @@ const { PRIVACY_SEGMENTATION_PREF } = ChromeUtils.importESModule(
+   { global: "current" }
+ );
+ const { PasswordSettingHelpers } = ChromeUtils.importESModule(
+-  "chrome://browser/content/preferences/config/passwords-autofill.mjs",
++  "chrome://browser/content/preferences/PasswordSettingHelpers.mjs",
+   { global: "current" }
+ );
+ const { PrivacySettingHelpers } = ChromeUtils.importESModule(
 @@ -537,6 +537,9 @@ var gPrivacyPane = {
     * Init DoH corresponding prefs
     */
@@ -4188,10 +4356,10 @@ index 74fd58c..61a0e5a 100644
 +support-files = ["file_downstream_form.html"]
 diff --git a/browser/components/preferences/tests/browser_downstream_features.js b/browser/components/preferences/tests/browser_downstream_features.js
 new file mode 100644
-index 0000000..558ebc4
+index 0000000..ff6bb4c
 --- /dev/null
 +++ b/browser/components/preferences/tests/browser_downstream_features.js
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,257 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -4217,15 +4385,17 @@ index 0000000..558ebc4
 +    ok(!doc.getElementById("category-general").hidden);
 +    ok(doc.getElementById("category-privacy"));
 +    ok(doc.getElementById("category-languages"));
-+    const general = doc.querySelector('setting-pane[name="paneGeneral"]');
++    const findPane = name => Array.from(doc.querySelectorAll("setting-pane"))
++      .find(pane => pane.name === name);
++    const general = findPane("paneGeneral");
 +    ok(general, "Local browser settings remain accessible");
 +    await browser.contentWindow.gotoPref("paneLanguages");
-+    ok(!doc.querySelector('setting-pane[name="paneTranslations"]'));
++    ok(!findPane("paneTranslations"));
 +    await browser.contentWindow.gotoPref("panePrivacy");
-+    ok(!doc.querySelector('setting-pane[name="paneDnsOverHttps"]'));
-+    ok(!doc.querySelector('setting-pane[name="paneManagePayments"]'));
-+    ok(!doc.querySelector('setting-pane[name="paneManageAddresses"]'));
-+    ok(!doc.querySelector('setting-pane[name="paneManagePersonalInfo"]'));
++    ok(!findPane("paneDnsOverHttps"));
++    ok(!findPane("paneManagePayments"));
++    ok(!findPane("paneManageAddresses"));
++    ok(!findPane("paneManagePersonalInfo"));
 +    const passwordGroup = doc.getElementById("passwordsGroup");
 +    ok(!passwordGroup || BrowserTestUtils.isHidden(passwordGroup),
 +      "The disabled password manager has no visible settings");
@@ -4256,7 +4426,7 @@ index 0000000..558ebc4
 +    manifest: {
 +      manifest_version: 2,
 +      content_scripts: [{
-+        matches: ["http://example.com/*"],
++        matches: ["https://example.com/*"],
 +        js: ["fill.js"],
 +        run_at: "document_idle",
 +      }],
@@ -4288,7 +4458,7 @@ index 0000000..558ebc4
 +    const filled = extension.awaitMessage("filled");
 +    const url = getRootDirectory(gTestPath).replace(
 +      "chrome://mochitests/content",
-+      "http://example.com"
++      "https://example.com"
 +    ) + "file_downstream_form.html";
 +    await BrowserTestUtils.withNewTab({ gBrowser, url }, async () => {
 +      const result = await filled;
