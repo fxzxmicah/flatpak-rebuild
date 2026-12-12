@@ -3646,6 +3646,20 @@ index 9eb310a..9d52904 100644
     content/browser/preferences/widgets/update-information.mjs          (widgets/update-information/update-information.mjs)
     content/browser/preferences/widgets/update-information.css          (widgets/update-information/update-information.css)
     content/browser/preferences/widgets/update-state.mjs          (widgets/update-state/update-state.mjs)
+diff --git a/browser/components/preferences/main.inc.xhtml b/browser/components/preferences/main.inc.xhtml
+index 5ba05e0..c898b13 100644
+--- a/browser/components/preferences/main.inc.xhtml
++++ b/browser/components/preferences/main.inc.xhtml
+@@ -5,7 +5,9 @@
+ <!-- General panel -->
+ 
+ <script src="chrome://browser/content/preferences/main.js"/>
++#ifdef MOZ_ML
+ <script src="chrome://browser/content/preferences/translations.js"/>
++#endif
+ 
+ #ifdef MOZ_UPDATER
+   <script src="chrome://browser/content/aboutDialog-appUpdater.js"/>
 diff --git a/browser/components/preferences/main.js b/browser/components/preferences/main.js
 index 3bfcc43..2a344fd 100644
 --- a/browser/components/preferences/main.js
