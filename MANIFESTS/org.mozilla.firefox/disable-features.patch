@@ -202,10 +202,22 @@ index 04f4e98..b702706 100644
 +
 +FINAL_TARGET_PP_FILES.actors += ["BrowserProcessChild.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index aa07213..f04640d 100644
+index aa07213..1dbf04b 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
-@@ -338,7 +338,12 @@ pref("browser.shell.setDefaultPDFHandler.attemptWaitTimeMs", 30000);
+@@ -66,7 +66,6 @@ pref("extensions.startupScanScopes", 0);
+ 
+ pref("extensions.geckoProfiler.acceptedExtensionIds", "geckoprofiler@mozilla.com,quantum-foxfooding@mozilla.com,raptor@mozilla.org");
+ 
+-
+ pref("extensions.webextensions.remote", true);
+ 
+ // Disable the deprecated filter applied to the pageAction icon on all channels.
+@@ -334,11 +333,15 @@ pref("browser.shell.setDefaultPDFHandler.useOpenWith", true);
+ pref("browser.shell.setDefaultPDFHandler.attemptWaitTimeMs", 30000);
+ #endif
+ 
+-
  // 0 = blank, 1 = home (browser.startup.homepage), 2 = last visited page, 3 = resume previous browser session
  // The behavior of option 3 is detailed at: http://wiki.mozilla.org/Session_Restore
  pref("browser.startup.page",                1);
@@ -218,7 +230,23 @@ index aa07213..f04640d 100644
  pref("browser.startup.homepage.abouthome_cache.enabled", true);
  pref("browser.startup.homepage.abouthome_cache.loglevel", "Warn");
  
-@@ -2364,7 +2369,7 @@ pref("sidebar.expandOnHover", true);
+@@ -952,7 +955,6 @@ pref("browser.download.alwaysOpenInSystemViewerContextMenuItem", true);
+ // viewable internally.
+ pref("browser.download.viewableInternally.enabledTypes", "xml,svg,webp,avif,jxl");
+ 
+-
+ // This controls whether the button is automatically shown/hidden depending
+ // on whether there are downloads to show.
+ pref("browser.download.autohideButton", true);
+@@ -1667,7 +1669,6 @@ pref("places.loglevel", "Error");
+ // Whether or not diacritics must match in history text searches.
+ pref("places.search.matchDiacritics", false);
+ 
+-
+ // Enables alternative frecency calculation for origins.
+ pref("places.frecency.origins.alternative.featureGate", false);
+ 
+@@ -2364,7 +2365,7 @@ pref("sidebar.expandOnHover", true);
  pref("sidebar.old-sidebar.has-used", false);
  pref("sidebar.new-sidebar.has-used", false);
  pref("sidebar.history.sortOption", "date");
@@ -227,7 +255,15 @@ index aa07213..f04640d 100644
  pref("sidebar.updatedBookmarks.enabled", true);
  #else
  pref("sidebar.updatedBookmarks.enabled", false);
-@@ -3941,3 +3946,111 @@ pref("distribution.mozillaonline.ignore", true);
+@@ -2506,7 +2507,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
+ pref("browser.smartwindow.agent.expiry.noMatchDays", 60);
+ pref("browser.smartwindow.agent.expiry.maxAgeDays", 90);
+ 
+-
+ // Smart Window: Exa search endpoint, used by the search_the_web agentic flow (bug 2037948)
+ pref("browser.smartwindow.searchQuery.endpointURL", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1/search");
+ pref("browser.smartwindow.searchQuery.apiKey", "");
+@@ -3941,3 +3941,68 @@ pref("distribution.mozillaonline.ignore", true);
  #ifdef XP_MACOSX
    pref("browser.macAppMenu.setAsDefaultShown", false);
  #endif
@@ -253,31 +289,11 @@ index aa07213..f04640d 100644
 +pref("browser.topsites.contile.enabled", false, locked);
 +pref("browser.topsites.useRemoteSetting", false, locked);
 +pref("browser.newtabpage.activity-stream.default.sites", "", locked);
-+pref("browser.urlbar.quicksuggest.enabled", false, locked);
-+pref("browser.urlbar.quicksuggest.online.enabled", false, locked);
-+pref("browser.urlbar.suggest.quicksuggest.all", false, locked);
-+pref("browser.urlbar.suggest.quicksuggest.sponsored", false, locked);
-+pref("browser.urlbar.suggest.quicksuggest.nonsponsored", false, locked);
-+pref("browser.urlbar.sponsoredTopSites", false, locked);
-+pref("browser.newtabpage.activity-stream.showSponsored", false, locked);
-+pref("browser.newtabpage.activity-stream.showSponsoredTopSites", false, locked);
-+pref("browser.newtabpage.activity-stream.system.showSponsored", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.section.topstories", false, locked);
-+pref("browser.newtabpage.activity-stream.discoverystream.enabled", false, locked);
-+pref("browser.newtabpage.activity-stream.discoverystream.promoCard.visible", false, locked);
-+pref("browser.newtabpage.activity-stream.showWeather", false, locked);
-+pref("browser.newtabpage.activity-stream.system.showWeather", false, locked);
 +
 +// Remote experimentation.
 +pref("app.shield.optoutstudies.enabled", false, locked);
 +pref("nimbus.rollouts.enabled", false, locked);
 +pref("browser.preferences.experimental.hidden", true, locked);
-+pref("browser.newtabpage.activity-stream.feeds.system.topstories", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.discoverystreamfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.sectionslayoutfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.weatherfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.unifiedAds.tiles.enabled", false, locked);
-+pref("browser.newtabpage.activity-stream.unifiedAds.spocs.enabled", false, locked);
 +pref("browser.shell.checkDefaultBrowser", false, locked);
 +
 +// Related password-manager and Mozilla product entry points.
@@ -294,26 +310,6 @@ index aa07213..f04640d 100644
 +pref("nimbus.enabled", false, locked);
 +pref("browser.promo.pin.enabled", false, locked);
 +pref("extensions.getAddons.showPane", false, locked);
-+pref("browser.newtabpage.activity-stream.showSponsoredCheckboxes", false, locked);
-+pref("browser.newtabpage.activity-stream.widgets.system.enabled", false, locked);
-+pref("browser.newtabpage.activity-stream.widgets.enabled", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.adsfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.newtabattributionfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.inferredpersonalizationfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.smartshortcutsfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.newtabmessaging", false, locked);
-+pref("browser.newtabpage.activity-stream.unifiedAds.adsFeed.enabled", false, locked);
-+
-+pref("browser.newtabpage.activity-stream.feeds.stocksfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.listsfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.privacyfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.recentsearchesfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.pictureofthedayfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.framedwidgetsfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.timerfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.travelfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.externalcomponentsfeed", false, locked);
-+pref("browser.newtabpage.activity-stream.feeds.extensionwidgetsfeed", false, locked);
 +
 +// Built-in form filling is disabled; WebExtensions and standard form metadata remain available.
 +pref("browser.formautofill.enabled", false, locked);
@@ -327,9 +323,6 @@ index aa07213..f04640d 100644
 +pref("doh-rollout.enabled", false, locked);
 +pref("doh-rollout.trrRace.enabled", false, locked);
 +
-+// Local interest profiling serves the disabled recommendation system.
-+pref("toolkit.contentRelevancy.enabled", false, locked);
-+pref("toolkit.contentRelevancy.ingestEnabled", false, locked);
 +
 +#if defined(MOZ_WIDGET_GTK)
 +// Request camera access through the desktop portal and PipeWire.
@@ -2890,10 +2883,20 @@ index d3546b5..793aa8f 100644
 +    "DownloadsCommon.sys.mjs",
 +]
 diff --git a/browser/components/enterprisepolicies/Policies.sys.mjs b/browser/components/enterprisepolicies/Policies.sys.mjs
-index 65602a3..a4a8cd5 100644
+index 65602a3..d3a32e8 100644
 --- a/browser/components/enterprisepolicies/Policies.sys.mjs
 +++ b/browser/components/enterprisepolicies/Policies.sys.mjs
-@@ -754,6 +754,7 @@ export var Policies = {
+@@ -30,7 +30,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   ProxyPolicies: "resource:///modules/policies/ProxyPolicies.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
++#ifdef MOZ_QUICKSUGGEST
+   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
++#endif
+   ContextualIdentityService:
+     "moz-src:///toolkit/components/contextualidentity/ContextualIdentityService.sys.mjs",
+   EphemeralContainerWatcher:
+@@ -754,6 +756,7 @@ export var Policies = {
      // Queried directly by ContextualIdentityService.sys.mjs
    },
  
@@ -2901,7 +2904,7 @@ index 65602a3..a4a8cd5 100644
    ContentAnalysis: {
      onBeforeAddons(manager, param) {
        // For security reasons, all of the Content Analysis related prefs should be locked in
-@@ -930,6 +931,7 @@ export var Policies = {
+@@ -930,6 +933,7 @@ export var Policies = {
        );
      },
    },
@@ -2909,7 +2912,7 @@ index 65602a3..a4a8cd5 100644
  
    Cookies: {
      onBeforeUIStartup(manager, param) {
-@@ -1137,6 +1139,7 @@ export var Policies = {
+@@ -1137,6 +1141,7 @@ export var Policies = {
      },
    },
  
@@ -2917,7 +2920,7 @@ index 65602a3..a4a8cd5 100644
    DisableBuiltinPDFViewer: {
      onBeforeAddons(manager, param) {
        const policies = Services.policies.getActivePolicies();
-@@ -1177,6 +1180,7 @@ export var Policies = {
+@@ -1177,6 +1182,7 @@ export var Policies = {
        );
      },
    },
@@ -2925,7 +2928,7 @@ index 65602a3..a4a8cd5 100644
  
    DisabledCiphers: {
      onBeforeAddons(manager, param) {
-@@ -1560,6 +1564,13 @@ export var Policies = {
+@@ -1560,6 +1566,13 @@ export var Policies = {
  
    DNSOverHTTPS: {
      onBeforeAddons(manager, param) {
@@ -2939,7 +2942,24 @@ index 65602a3..a4a8cd5 100644
        if ("Enabled" in param) {
          let mode = param.Enabled ? 2 : 5;
          // Fallback only matters if DOH is enabled.
-@@ -2671,6 +2682,7 @@ export var Policies = {
+@@ -2134,6 +2147,7 @@ export var Policies = {
+     },
+   },
+ 
++#ifdef MOZ_QUICKSUGGEST
+   FirefoxSuggest: {
+     onBeforeAddons(manager, param) {
+       (async () => {
+@@ -2164,6 +2178,8 @@ export var Policies = {
+     },
+   },
+ 
++#endif
++
+   GenerativeAI: {
+     onBeforeAddons(manager, param) {
+       const policies = Services.policies.getActivePolicies();
+@@ -2671,6 +2687,7 @@ export var Policies = {
      },
    },
  
@@ -2947,7 +2967,7 @@ index 65602a3..a4a8cd5 100644
    PDFjs: {
      onBeforeAddons(manager, param) {
        if ("Enabled" in param) {
-@@ -2684,6 +2696,7 @@ export var Policies = {
+@@ -2684,6 +2701,7 @@ export var Policies = {
        }
      },
    },
@@ -2985,7 +3005,7 @@ index ddf54b4..058fb01 100644
 +
 +EXTRA_PP_JS_MODULES.policies += ["policies-schema.json"]
 diff --git a/browser/components/enterprisepolicies/schemas/policies-schema.json b/browser/components/enterprisepolicies/schemas/policies-schema.json
-index bda1e73..f4c885c 100644
+index bda1e73..085a684 100644
 --- a/browser/components/enterprisepolicies/schemas/policies-schema.json
 +++ b/browser/components/enterprisepolicies/schemas/policies-schema.json
 @@ -805,6 +805,7 @@
@@ -3020,7 +3040,23 @@ index bda1e73..f4c885c 100644
  
      "DisabledCiphers": {
        "type": "object",
-@@ -3180,6 +3184,7 @@
+@@ -2462,6 +2466,7 @@
+       }
+     },
+ 
++#ifdef MOZ_QUICKSUGGEST
+     "FirefoxSuggest": {
+       "type": "object",
+       "x-category": "Search",
+@@ -2510,6 +2515,7 @@
+         }
+       }
+     },
++#endif
+ 
+     "GenerativeAI": {
+       "type": "object",
+@@ -3180,6 +3186,7 @@
        "items": { "$ref": "#/definitions/origin" }
      },
  
@@ -3028,7 +3064,7 @@ index bda1e73..f4c885c 100644
      "PDFjs": {
        "type": "object",
        "x-category": "Printing",
-@@ -3205,6 +3210,7 @@
+@@ -3205,6 +3212,7 @@
          }
        }
      },
@@ -6050,6 +6086,130 @@ index bdcbd11..ca581d1 100644
    },
    disabled({ privateBrowsingAutoStart }) {
      return privateBrowsingAutoStart.value;
+diff --git a/browser/components/preferences/config/search.mjs b/browser/components/preferences/config/search.mjs
+index 74da0dd..e1f985c 100644
+--- a/browser/components/preferences/config/search.mjs
++++ b/browser/components/preferences/config/search.mjs
+@@ -16,7 +16,10 @@ const lazy = XPCOMUtils.declareLazy({
+     "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
+   CustomizableUI:
+     "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
++#ifdef MOZ_QUICKSUGGEST
+   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
++#endif
++
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   SearchUtils: "moz-src:///toolkit/components/search/SearchUtils.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
+@@ -59,6 +62,7 @@ Preferences.addAll([
+   { id: "browser.urlbar.suggest.engines", type: "bool" },
+   { id: "browser.urlbar.quickactions.showPrefs", type: "bool" },
+   { id: "browser.urlbar.suggest.quickactions", type: "bool" },
++#ifdef MOZ_QUICKSUGGEST
+   { id: "browser.urlbar.quicksuggest.settingsUi", type: "int" },
+   { id: "browser.urlbar.quicksuggest.enabled", type: "bool" },
+   { id: "browser.urlbar.suggest.quicksuggest.all", type: "bool" },
+@@ -66,6 +70,8 @@ Preferences.addAll([
+   { id: "browser.urlbar.temporal.featureGate", type: "bool" },
+   { id: "browser.urlbar.suggest.temporal.seasonal", type: "bool" },
+   { id: "browser.urlbar.quicksuggest.online.enabled", type: "bool" },
++#endif
++
+ ]);
+ 
+ /**
+@@ -440,6 +446,7 @@ Preferences.addSetting({
+   },
+ });
+ 
++#ifdef MOZ_QUICKSUGGEST
+ Preferences.addSetting({
+   id: "quickSuggestEnabledPref",
+   pref: "browser.urlbar.quicksuggest.enabled",
+@@ -458,13 +465,19 @@ Preferences.addSetting({
+   },
+ });
+ 
++#endif
++
+ Preferences.addSetting({
+   id: "locationBarGroupHeader",
++#ifdef MOZ_QUICKSUGGEST
+   deps: [
+     "quickSuggestEnabledPref",
+     "quickSuggestSettingsUiPref",
+     "nimbusListener",
+   ],
++#endif
++
++#ifdef MOZ_QUICKSUGGEST
+   getControlConfig(config) {
+     let l10nId =
+       lazy.UrlbarPrefs.get("quickSuggestEnabled") &&
+@@ -476,6 +489,8 @@ Preferences.addSetting({
+     /** @type {Partial<SettingControlConfig>} */
+     return { ...config, l10nId };
+   },
++#endif
++
+ });
+ 
+ Preferences.addSetting({
+@@ -545,6 +560,7 @@ Preferences.addSetting({
+   },
+ });
+ 
++#ifdef MOZ_QUICKSUGGEST
+ function determineSuggestionSettingsVisibility() {
+   if (!lazy.UrlbarPrefs.get("quickSuggestEnabled")) {
+     return false;
+@@ -668,6 +684,8 @@ Preferences.addSetting({
+   visible: determineSuggestionSettingsVisibility,
+ });
+ 
++#endif
++
+ /**
+  * @type {?() => void}
+  *   Enables notification for an engine update from outside the setting.
+@@ -1238,7 +1256,10 @@ SettingGroupManager.registerGroups({
+       {
+         id: "locationBarGroupHeader",
+         l10nId: "addressbar-header-1",
++#ifdef MOZ_QUICKSUGGEST
+         supportPage: "firefox-suggest",
++#endif
++
+         control: "moz-fieldset",
+         headingLevel: 2,
+         items: [
+@@ -1275,6 +1296,7 @@ SettingGroupManager.registerGroups({
+             l10nId: "addressbar-locbar-quickactions-option",
+             supportPage: "quick-actions-firefox-search-bar",
+           },
++#ifdef MOZ_QUICKSUGGEST
+           {
+             id: "firefoxSuggestAll",
+             l10nId: "addressbar-locbar-suggest-all-option-2",
+@@ -1295,6 +1317,9 @@ SettingGroupManager.registerGroups({
+               },
+             ],
+           },
++#endif
++
++#ifdef MOZ_QUICKSUGGEST
+           {
+             id: "dismissedSuggestionsDescription",
+             l10nId: "addressbar-dismissed-suggestions-label-2",
+@@ -1310,6 +1335,8 @@ SettingGroupManager.registerGroups({
+               },
+             ],
+           },
++#endif
++
+         ],
+       },
+     ],
 diff --git a/browser/components/preferences/config/tabs-browsing.mjs b/browser/components/preferences/config/tabs-browsing.mjs
 index 14e70a6..df7af07 100644
 --- a/browser/components/preferences/config/tabs-browsing.mjs
@@ -6175,7 +6335,7 @@ index 57dad70..0818237 100644
     content/browser/preferences/dialogs/vpnSiteRule.css
 +#endif
 diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
-index 9eb310a..b652f37 100644
+index 9eb310a..33a57c7 100644
 --- a/browser/components/preferences/jar.mn
 +++ b/browser/components/preferences/jar.mn
 @@ -3,18 +3,24 @@
@@ -6245,7 +6405,8 @@ index 9eb310a..b652f37 100644
 +*  content/browser/preferences/config/tabs-browsing.mjs                 (config/tabs-browsing.mjs)
 +*  content/browser/preferences/config/privacy.mjs                       (config/privacy.mjs)
     content/browser/preferences/config/LegacyPaneMappings.mjs            (config/LegacyPaneMappings.mjs)
-    content/browser/preferences/config/search.mjs                        (config/search.mjs)
+-   content/browser/preferences/config/search.mjs                        (config/search.mjs)
++*  content/browser/preferences/config/search.mjs                        (config/search.mjs)
 +#ifdef MOZ_ML
     content/browser/preferences/config/translations.mjs                  (config/translations.mjs)
 +#endif
@@ -6488,7 +6649,7 @@ index 646e78a..adb2c0b 100644
    <div id="moreFromMozillaCategory-header"
      class="subcategory"
 diff --git a/browser/components/preferences/preferences.js b/browser/components/preferences/preferences.js
-index df1663c..924ff8a 100644
+index df1663c..5190168 100644
 --- a/browser/components/preferences/preferences.js
 +++ b/browser/components/preferences/preferences.js
 @@ -54,14 +54,24 @@ var { PrivateBrowsingUtils } = ChromeUtils.importESModule(
@@ -6671,15 +6832,7 @@ index df1663c..924ff8a 100644
        "connectionLink",
      ],
      module: "chrome://browser/content/preferences/config/privacy.mjs",
-@@ -464,13 +520,14 @@ const CONFIG_PANES = Object.freeze({
-       "defaultEngine",
-       "searchShortcuts",
-       "searchSuggestions",
--      "firefoxSuggest",
-+      ...(PANE_FEATURES.moreFromMozilla ? ["firefoxSuggest"] : []),
-       "addressBarNavigation",
-     ],
-     iconSrc: "chrome://browser/skin/preferences/category-search.svg",
+@@ -471,6 +527,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/search.mjs",
      replaces: "search",
    },
@@ -8509,10 +8662,10 @@ index 728c6b1..524f2fa 100644
 +    MOZ_SRC_FILES += ["SmartTabGrouping.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..dd26b71
+index 0000000..e60a317
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,559 @@
+@@ -0,0 +1,552 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -8577,9 +8730,6 @@ index 0000000..dd26b71
 +    "browser.formfill.enable",
 +    "browser.topsites.contile.enabled",
 +    "browser.topsites.useRemoteSetting",
-+    "browser.urlbar.quicksuggest.enabled",
-+    "browser.newtabpage.activity-stream.showSponsored",
-+    "browser.newtabpage.activity-stream.feeds.system.topstories",
 +  ]) {
 +    Assert.ok(Services.prefs.prefIsLocked(name), name);
 +    Services.prefs.setBoolPref(name, true);
@@ -8596,6 +8746,15 @@ index 0000000..dd26b71
 +    "moz-src:///browser/components/newtab/AboutNewTabComponents.sys.mjs",
 +    "resource://gre/modules/FxAccounts.sys.mjs",
 +    "resource://services-sync/main.sys.mjs",
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustTabs.sys.mjs",
++    "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
++    "moz-src:///browser/components/urlbar/UrlbarProviderQuickSuggest.sys.mjs",
++    "resource://gre/modules/ContentRelevancyManager.sys.mjs",
++    "moz-src:///browser/modules/ContextId.sys.mjs",
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustSuggest.sys.mjs",
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustRelevancy.sys.mjs",
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustContextId.sys.mjs",
 +    "resource://normandy/Normandy.sys.mjs",
 +    "moz-src:///browser/components/pagedata/PageDataService.sys.mjs",
 +    "resource://gre/actors/PageExtractorParent.sys.mjs",
@@ -8851,19 +9010,6 @@ index 0000000..dd26b71
 +    Locked: true,
 +  });
 +  Assert.equal(Services.prefs.getIntPref("network.trr.mode"), Ci.nsIDNSService.MODE_TRROFF);
-+});
-+
-+add_task(function test_interest_profiling_stays_inactive() {
-+  const { ContentRelevancyManager } = ChromeUtils.importESModule(
-+    "resource://gre/modules/ContentRelevancyManager.sys.mjs"
-+  );
-+  ContentRelevancyManager.init();
-+  Assert.ok(!Cu.isESModuleLoaded(
-+    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustRelevancy.sys.mjs"
-+  ), "Disabled recommendations do not load Rust interest-profiling bindings");
-+  Assert.equal(ContentRelevancyManager.initialized, false);
-+  Assert.equal(ContentRelevancyManager.shouldEnable, false);
-+  Assert.equal(ContentRelevancyManager.enabled, false);
 +});
 +
 +add_task(function test_recommendation_entry_points_are_closed() {
@@ -9136,6 +9282,134 @@ index 9276984..f4b9264 100644
    SuggestBackendRust:
      "moz-src:///browser/components/urlbar/private/SuggestBackendRust.sys.mjs",
    TemporalSuggestions:
+diff --git a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
+index 950e6e4..da9c5b5 100644
+--- a/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
++++ b/browser/components/urlbar/UrlbarMuxerStandard.sys.mjs
+@@ -13,11 +13,17 @@ import {
+ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ 
+ const lazy = XPCOMUtils.declareLazy({
++#ifdef MOZ_QUICKSUGGEST
+   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
++#endif
++
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+   UrlbarPrefs: "moz-src:///browser/components/urlbar/UrlbarPrefs.sys.mjs",
++#ifdef MOZ_QUICKSUGGEST
+   UrlbarProviderQuickSuggest:
+     "moz-src:///browser/components/urlbar/UrlbarProviderQuickSuggest.sys.mjs",
++#endif
++
+   UrlbarSearchUtils:
+     "moz-src:///browser/components/urlbar/UrlbarSearchUtils.sys.mjs",
+   UrlbarShared: "chrome://browser/content/urlbar/UrlbarShared.mjs",
+@@ -827,6 +833,7 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+     }
+ 
+     // Typically the first visible Suggest result is always added.
++#ifdef MOZ_QUICKSUGGEST
+     if (result.providerName == lazy.UrlbarProviderQuickSuggest.name) {
+       if (result.isHiddenExposure) {
+         // Always allow hidden exposure Suggest results.
+@@ -874,6 +881,8 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+ 
+       return true;
+     }
++#endif
++
+ 
+     // Discard semantic-history results that dupe a non-semantic result for the
+     // same page. The non-semantic result is preferred, so the surviving result
+@@ -1134,6 +1143,7 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+     }
+ 
+     // Discard history results that dupe the quick suggest result.
++#ifdef MOZ_QUICKSUGGEST
+     if (
+       state.quickSuggestResult &&
+       !result.heuristic &&
+@@ -1145,6 +1155,8 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+     ) {
+       return false;
+     }
++#endif
++
+ 
+     // Discard history results whose URLs were originally sponsored. We use the
+     // presence of a partner's URL search param to detect these. The param is
+@@ -1313,7 +1325,9 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       let topPrefixData = state.strippedUrlToTopPrefixAndTitle.get(strippedUrl);
+       let topPrefixRank = topPrefixData ? topPrefixData.rank : -1;
+       if (
+-        topPrefixRank < prefixRank ||
++        topPrefixRank < prefixRank
++#ifdef MOZ_QUICKSUGGEST
++        ||
+         // If a quick suggest result has the same stripped URL and prefix rank
+         // as another result, store the quick suggest as the top rank so we
+         // discard the other during deduping. That happens after the user picks
+@@ -1321,6 +1335,7 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+         // history result and the quick suggest may match a query.
+         (topPrefixRank == prefixRank &&
+           result.providerName == lazy.UrlbarProviderQuickSuggest.name)
++#endif
+       ) {
+         // strippedUrl => { prefix, title, rank, providerName }
+         state.strippedUrlToTopPrefixAndTitle.set(strippedUrl, {
+@@ -1379,6 +1394,7 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       state.canShowTailSuggestions = false;
+     }
+ 
++#ifdef MOZ_QUICKSUGGEST
+     if (
+       result.providerName == lazy.UrlbarProviderQuickSuggest.name &&
+       !["important_dates", "temporal"].includes(
+@@ -1387,6 +1403,8 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+     ) {
+       state.quickSuggestResult ??= result;
+     }
++#endif
++
+ 
+     state.hasUnitConversionResult ||=
+       result.providerName == "UrlbarProviderUnitConversion";
+@@ -1532,6 +1550,7 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       }
+ 
+       if (a.providerName === b.providerName) {
++#ifdef MOZ_QUICKSUGGEST
+         if (a.providerName === lazy.UrlbarProviderQuickSuggest.name) {
+           // The important dates suggestion should be before the other suggestion.
+           let aIsDate =
+@@ -1540,6 +1559,8 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+             b.payload.suggestionObject?.suggestionType === "important_dates";
+           return Number(aIsDate) - Number(bIsDate);
+         }
++#endif
++
+ 
+         return 0;
+       }
+@@ -1559,12 +1580,18 @@ class MuxerUnifiedComplete extends UrlbarMuxer {
+       ) {
+         return -1;
+       }
++#ifdef MOZ_QUICKSUGGEST
+       if (a.providerName === lazy.UrlbarProviderQuickSuggest.name) {
+         return 1;
+       }
++#endif
++
++#ifdef MOZ_QUICKSUGGEST
+       if (b.providerName === lazy.UrlbarProviderQuickSuggest.name) {
+         return -1;
+       }
++#endif
++
+ 
+       return 0;
+     });
 diff --git a/browser/components/urlbar/UrlbarParentController.sys.mjs b/browser/components/urlbar/UrlbarParentController.sys.mjs
 index b53c114..1e6e35c 100644
 --- a/browser/components/urlbar/UrlbarParentController.sys.mjs
@@ -9261,7 +9535,7 @@ index ffc0932..baf6814 100644
  
    /**
 diff --git a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
-index d7b24b1..f9f347a 100644
+index d7b24b1..717e049 100644
 --- a/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
 +++ b/browser/components/urlbar/UrlbarProvidersManager.sys.mjs
 @@ -2,6 +2,8 @@
@@ -9281,7 +9555,23 @@ index d7b24b1..f9f347a 100644
      module: "moz-src:///browser/components/urlbar/UrlbarProviderAiChat.sys.mjs",
      supportedSAPs: ["smartbar", "urlbar"],
    },
-@@ -149,6 +152,7 @@ var localProviderModules = [
+@@ -135,12 +138,15 @@ var localProviderModules = [
+       "moz-src:///browser/components/urlbar/UrlbarProviderPrivateSearch.sys.mjs",
+     supportedSAPs: ["searchbar", "urlbar"],
+   },
++#ifdef MOZ_QUICKSUGGEST
+   {
+     name: "UrlbarProviderQuickSuggest",
+     module:
+       "moz-src:///browser/components/urlbar/UrlbarProviderQuickSuggest.sys.mjs",
+     supportedSAPs: ["newtab_searchbar", "smartbar", "urlbar"],
+   },
++#endif
++
+   {
+     name: "UrlbarProviderRecentSearches",
+     module:
+@@ -149,6 +155,7 @@ var localProviderModules = [
    },
    {
      name: "UrlbarProviderRemoteTabs",
@@ -9289,7 +9579,7 @@ index d7b24b1..f9f347a 100644
      module:
        "moz-src:///browser/components/urlbar/UrlbarProviderRemoteTabs.sys.mjs",
      supportedSAPs: ["smartbar", "urlbar"],
-@@ -179,6 +183,7 @@ var localProviderModules = [
+@@ -179,6 +186,7 @@ var localProviderModules = [
    },
    {
      name: "UrlbarProviderSemanticHistorySearch",
@@ -9297,7 +9587,7 @@ index d7b24b1..f9f347a 100644
      module:
        "moz-src:///browser/components/urlbar/UrlbarProviderSemanticHistorySearch.sys.mjs",
      supportedSAPs: ["smartbar", "urlbar"],
-@@ -197,6 +202,7 @@ var localProviderModules = [
+@@ -197,6 +205,7 @@ var localProviderModules = [
    },
    {
      name: "UrlbarProviderTopSites",
@@ -9305,7 +9595,7 @@ index d7b24b1..f9f347a 100644
      module:
        "moz-src:///browser/components/urlbar/UrlbarProviderTopSites.sys.mjs",
      supportedSAPs: ["urlbar"],
-@@ -271,7 +277,7 @@ export class ProvidersManager {
+@@ -271,7 +280,7 @@ export class ProvidersManager {
      };
  
      for (let providerInfo of localProviderModules.filter(info =>
@@ -9349,7 +9639,7 @@ index 4b05266..43242fc 100644
        let smartbar = lazy.AIWindow.getSmartbarForWindow(window);
        if (smartbar) {
 diff --git a/browser/components/urlbar/content/UrlbarInputBase.mjs b/browser/components/urlbar/content/UrlbarInputBase.mjs
-index 809e28e..b02a473 100644
+index 809e28e..e7c0d29 100644
 --- a/browser/components/urlbar/content/UrlbarInputBase.mjs
 +++ b/browser/components/urlbar/content/UrlbarInputBase.mjs
 @@ -2,6 +2,8 @@
@@ -9361,7 +9651,18 @@ index 809e28e..b02a473 100644
  import { SearchModeSwitcher } from "chrome://browser/content/urlbar/SearchModeSwitcher.mjs";
  import { UrlbarChildController } from "chrome://browser/content/urlbar/UrlbarChildController.mjs";
  import { UrlbarEventBufferer } from "chrome://browser/content/urlbar/UrlbarEventBufferer.mjs";
-@@ -857,7 +859,8 @@ ${
+@@ -95,7 +97,10 @@ const lazy = XPCOMUtils?.declareLazy({
+   ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
+   handleBounceEventTrigger:
+     "moz-src:///browser/components/urlbar/UrlbarParentController.sys.mjs",
++#ifdef MOZ_QUICKSUGGEST
+   QuickSuggest: "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
++#endif
++
+   ReaderMode: "moz-src:///toolkit/components/reader/ReaderMode.sys.mjs",
+   SharingUtils: "moz-src:///browser/components/sharing/SharingUtils.sys.mjs",
+   SearchUIUtils: "moz-src:///browser/components/search/SearchUIUtils.sys.mjs",
+@@ -857,7 +862,8 @@ ${
      if (this.isPrivate) {
        return "private";
      }
@@ -9371,12 +9672,33 @@ index 809e28e..b02a473 100644
        ? "smartwindow"
        : "classic";
    }
+@@ -2141,6 +2147,7 @@ ${
+           opensInPrivateWindow: result.payload.inPrivateWindow,
+         });
+ 
++#ifdef MOZ_QUICKSUGGEST
+         if (
+           this.#isAddressbar &&
+           !actionDetails.isFormHistory &&
+@@ -2175,6 +2182,8 @@ ${
+             }
+           }
+         }
++#endif
++
+         break;
+       }
+       case UrlbarShared.RESULT_TYPE.TIP: {
 diff --git a/browser/components/urlbar/jar.mn b/browser/components/urlbar/jar.mn
-index 64f3f0d..95090e1 100644
+index 64f3f0d..40049d4 100644
 --- a/browser/components/urlbar/jar.mn
 +++ b/browser/components/urlbar/jar.mn
-@@ -6,10 +6,12 @@ browser.jar:
-         content/browser/urlbar/UrlbarInputBase.mjs         (content/UrlbarInputBase.mjs)
+@@ -3,13 +3,15 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ browser.jar:
+-        content/browser/urlbar/UrlbarInputBase.mjs         (content/UrlbarInputBase.mjs)
++*        content/browser/urlbar/UrlbarInputBase.mjs         (content/UrlbarInputBase.mjs)
          content/browser/urlbar/L10nCache.mjs               (content/L10nCache.mjs)
          content/browser/urlbar/SearchbarInput.mjs          (content/SearchbarInput.mjs)
 +#ifdef MOZ_ML
@@ -9389,13 +9711,19 @@ index 64f3f0d..95090e1 100644
          content/browser/urlbar/UrlbarChildTelemetry.mjs    (content/UrlbarChildTelemetry.mjs)
          content/browser/urlbar/UrlbarContentUtils.mjs      (content/UrlbarContentUtils.mjs)
 diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
-index fad4b88..940928f 100644
+index fad4b88..3e67bcd 100644
 --- a/browser/components/urlbar/moz.build
 +++ b/browser/components/urlbar/moz.build
-@@ -22,13 +22,11 @@ MOZ_SRC_FILES += [
-     "QuickSuggest.sys.mjs",
+@@ -16,19 +16,14 @@ MOZ_SRC_FILES += [
+     "ActionsProviderTabGroups.sys.mjs",
+     "actors/UrlbarChild.sys.mjs",
+     "actors/UrlbarParent.sys.mjs",
+-    "MerinoClient.sys.mjs",
+     "QuickActionsLoaderDefault.sys.mjs",
+     "QuickActionsLoaderMessaging.sys.mjs",
+-    "QuickSuggest.sys.mjs",
      "SmartbarMentionsPanelSearch.sys.mjs",
-     "UrlbarMuxerStandard.sys.mjs",
+-    "UrlbarMuxerStandard.sys.mjs",
 -    "UrlbarNewTabComponentRegistrant.sys.mjs",
      "UrlbarParentController.sys.mjs",
      "UrlbarPrefs.sys.mjs",
@@ -9406,9 +9734,11 @@ index fad4b88..940928f 100644
      "UrlbarProviderAliasEngines.sys.mjs",
      "UrlbarProviderAutofill.sys.mjs",
      "UrlbarProviderBookmarkKeywords.sys.mjs",
-@@ -45,16 +43,13 @@ MOZ_SRC_FILES += [
+@@ -43,18 +38,13 @@ MOZ_SRC_FILES += [
+     "UrlbarProviderOpenTabs.sys.mjs",
+     "UrlbarProviderPlaces.sys.mjs",
      "UrlbarProviderPrivateSearch.sys.mjs",
-     "UrlbarProviderQuickSuggest.sys.mjs",
+-    "UrlbarProviderQuickSuggest.sys.mjs",
      "UrlbarProviderRecentSearches.sys.mjs",
 -    "UrlbarProviderRemoteTabs.sys.mjs",
      "UrlbarProviderRestrictKeywords.sys.mjs",
@@ -9416,34 +9746,61 @@ index fad4b88..940928f 100644
      "UrlbarProviderSearchSuggestions.sys.mjs",
      "UrlbarProviderSearchTips.sys.mjs",
 -    "UrlbarProviderSemanticHistorySearch.sys.mjs",
-     "UrlbarProvidersManager.sys.mjs",
+-    "UrlbarProvidersManager.sys.mjs",
      "UrlbarProviderTabToSearch.sys.mjs",
      "UrlbarProviderTokenAliasEngines.sys.mjs",
 -    "UrlbarProviderTopSites.sys.mjs",
      "UrlbarProviderUnitConversion.sys.mjs",
      "UrlbarSearchOneOffs.sys.mjs",
      "UrlbarSearchTermsPersistence.sys.mjs",
-@@ -74,11 +69,9 @@ MOZ_SRC_FILES += [
-     "private/ImpressionCaps.sys.mjs",
-     "private/MarketSuggestions.sys.mjs",
-     "private/MDNSuggestions.sys.mjs",
+@@ -64,29 +54,7 @@ MOZ_SRC_FILES += [
+     "UrlbarValueFormatter.sys.mjs",
+ ]
+ 
+-MOZ_SRC_FILES += [
+-    "private/AddonSuggestions.sys.mjs",
+-    "private/AmpSuggestions.sys.mjs",
+-    "private/DynamicSuggestions.sys.mjs",
+-    "private/FlightStatusSuggestions.sys.mjs",
+-    "private/GeolocationUtils.sys.mjs",
+-    "private/ImportantDatesSuggestions.sys.mjs",
+-    "private/ImpressionCaps.sys.mjs",
+-    "private/MarketSuggestions.sys.mjs",
+-    "private/MDNSuggestions.sys.mjs",
 -    "private/MLSuggest.sys.mjs",
-     "private/RealtimeSuggestProvider.sys.mjs",
-     "private/SportsSuggestions.sys.mjs",
-     "private/SuggestBackendMerino.sys.mjs",
+-    "private/RealtimeSuggestProvider.sys.mjs",
+-    "private/SportsSuggestions.sys.mjs",
+-    "private/SuggestBackendMerino.sys.mjs",
 -    "private/SuggestBackendMl.sys.mjs",
-     "private/SuggestBackendRust.sys.mjs",
-     "private/SuggestFeature.sys.mjs",
-     "private/TemporalSuggestions.sys.mjs",
-@@ -129,3 +122,20 @@ XPCSHELL_TESTS_MANIFESTS += [
+-    "private/SuggestBackendRust.sys.mjs",
+-    "private/SuggestFeature.sys.mjs",
+-    "private/TemporalSuggestions.sys.mjs",
+-    "private/WeatherSuggestions.sys.mjs",
+-    "private/WikipediaSuggestions.sys.mjs",
+-    "private/YelpRealtimeSuggestions.sys.mjs",
+-    "private/YelpSuggestions.sys.mjs",
+-]
++
+ 
+ TESTING_JS_MODULES += [
+     "tests/NewtabSearchbarContentTestUtils.sys.mjs",
+@@ -119,13 +87,69 @@ BROWSER_CHROME_MANIFESTS += [
+     "tests/browser/browserDisableAPZ.toml",
+     "tests/browser/browserSidebarRevamp.toml",
+     "tests/browser/searchbar/browser.toml",
+-    "tests/quicksuggest/browser/browser.toml",
+ ]
+ XPCSHELL_TESTS_MANIFESTS += [
+-    "tests/quicksuggest/unit/xpcshell.toml",
+     "tests/unit/xpcshell.toml",
+ ]
+ 
  SPHINX_TREES["/browser/urlbar"] = "docs"
  
  JAR_MANIFESTS += ["jar.mn"]
 +
 +if CONFIG["MOZ_ML"]:
 +    MOZ_SRC_FILES += [
-+        "private/MLSuggest.sys.mjs",
-+        "private/SuggestBackendMl.sys.mjs",
 +        "UrlbarProviderAiChat.sys.mjs",
 +        "UrlbarProviderSemanticHistorySearch.sys.mjs",
 +    ]
@@ -9455,6 +9812,49 @@ index fad4b88..940928f 100644
 +    MOZ_SRC_FILES += [
 +        "UrlbarNewTabComponentRegistrant.sys.mjs",
 +        "UrlbarProviderTopSites.sys.mjs",
++    ]
++
++if CONFIG["MOZ_QUICKSUGGEST"]:
++    MOZ_SRC_FILES += [
++        "private/AddonSuggestions.sys.mjs",
++        "private/AmpSuggestions.sys.mjs",
++        "private/DynamicSuggestions.sys.mjs",
++        "private/FlightStatusSuggestions.sys.mjs",
++        "private/ImportantDatesSuggestions.sys.mjs",
++        "private/ImpressionCaps.sys.mjs",
++        "private/MarketSuggestions.sys.mjs",
++        "private/MDNSuggestions.sys.mjs",
++        "private/RealtimeSuggestProvider.sys.mjs",
++        "private/SportsSuggestions.sys.mjs",
++        "private/SuggestBackendMerino.sys.mjs",
++        "private/SuggestBackendRust.sys.mjs",
++        "private/SuggestFeature.sys.mjs",
++        "private/TemporalSuggestions.sys.mjs",
++        "private/WeatherSuggestions.sys.mjs",
++        "private/WikipediaSuggestions.sys.mjs",
++        "private/YelpRealtimeSuggestions.sys.mjs",
++        "private/YelpSuggestions.sys.mjs",
++        "QuickSuggest.sys.mjs",
++        "UrlbarProviderQuickSuggest.sys.mjs",
++    ]
++    BROWSER_CHROME_MANIFESTS += ["tests/quicksuggest/browser/browser.toml"]
++    XPCSHELL_TESTS_MANIFESTS += ["tests/quicksuggest/unit/xpcshell.toml"]
++
++if CONFIG["MOZ_CONTEXTUAL_SERVICES"]:
++    MOZ_SRC_FILES += [
++        "MerinoClient.sys.mjs",
++        "private/GeolocationUtils.sys.mjs",
++    ]
++
++OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.urlbar += [
++    "UrlbarMuxerStandard.sys.mjs",
++    "UrlbarProvidersManager.sys.mjs",
++]
++
++if CONFIG["MOZ_ML"] and CONFIG["MOZ_QUICKSUGGEST"]:
++    MOZ_SRC_FILES += [
++        "private/MLSuggest.sys.mjs",
++        "private/SuggestBackendMl.sys.mjs",
 +    ]
 diff --git a/browser/extensions/formautofill/api.js b/browser/extensions/formautofill/api.js
 index 7237fdf..0cc1faa 100644
@@ -9504,37 +9904,6 @@ index 780cf23..56f00d0 100644
 +
 +if CONFIG["MOZ_NEWTAB"]:
 +    DIRS += ["newtab"]
-diff --git a/browser/extensions/newtab/lib/AboutPreferences.sys.mjs b/browser/extensions/newtab/lib/AboutPreferences.sys.mjs
-index 8ef7c28..2925e26 100644
---- a/browser/extensions/newtab/lib/AboutPreferences.sys.mjs
-+++ b/browser/extensions/newtab/lib/AboutPreferences.sys.mjs
-@@ -404,6 +404,7 @@ export class AboutPreferences {
-     // Support Firefox: sponsored content
-     Preferences.addSetting({
-       id: "supportFirefox",
-+      visible: () => Services.prefs.getBoolPref("browser.promotions.enabled", true),
-       pref: "browser.newtabpage.activity-stream.showSponsoredCheckboxes",
-       deps: ["sponsoredShortcuts", "sponsoredStories", ...firefoxHomeDeps],
-       disabled: deps => !firefoxHomeActive(deps),
-@@ -419,6 +420,7 @@ export class AboutPreferences {
-     });
-     Preferences.addSetting({
-       id: "sponsoredShortcuts",
-+      visible: () => Services.prefs.getBoolPref("browser.promotions.enabled", true),
-       pref: "browser.newtabpage.activity-stream.showSponsoredTopSites",
-       deps: ["topsitesEnabled"],
-       disabled: ({ topsitesEnabled }) => !topsitesEnabled.value,
-@@ -427,7 +429,9 @@ export class AboutPreferences {
-       id: "sponsoredStories",
-       pref: "browser.newtabpage.activity-stream.showSponsored",
-       deps: ["systemTopstories", "stories"],
--      visible: ({ systemTopstories }) => !!systemTopstories.value,
-+      visible: ({ systemTopstories }) =>
-+        Services.prefs.getBoolPref("browser.promotions.enabled", true) &&
-+        !!systemTopstories.value,
-       disabled: ({ stories }) => !stories.value,
-     });
-     // Not disabled when Firefox Home is off — the promo remains visible
 diff --git a/browser/extensions/newtab/lib/ActivityStream.sys.mjs b/browser/extensions/newtab/lib/ActivityStream.sys.mjs
 index ede3c36..42b198f 100644
 --- a/browser/extensions/newtab/lib/ActivityStream.sys.mjs
@@ -9813,7 +10182,7 @@ index 9e3157e..cd0cb25 100644
    }
    progress.step = "clearing Smart Window chat conversations";
 diff --git a/browser/modules/moz.build b/browser/modules/moz.build
-index 66306f2..5a97dd0 100644
+index 66306f2..aea132a 100644
 --- a/browser/modules/moz.build
 +++ b/browser/modules/moz.build
 @@ -117,7 +117,6 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
@@ -9824,17 +10193,28 @@ index 66306f2..5a97dd0 100644
      "BrowserDOMWindow.sys.mjs",
      "BrowserUIUtils.sys.mjs",
      "BrowserUsageTelemetry.sys.mjs",
-@@ -170,3 +169,5 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
+@@ -152,7 +151,6 @@ EXTRA_JS_MODULES += [
+ 
+ MOZ_SRC_FILES += [
+     "CanvasPermissionPromptHelper.sys.mjs",
+-    "ContextId.sys.mjs",
+     "ObserverForwarder.sys.mjs",
+     "PrivateBrowsingUI.sys.mjs",
+     "SerialDeviceSharingHelper.sys.mjs",
+@@ -170,3 +168,8 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
          "BackgroundTask_install.sys.mjs",
          "BackgroundTask_uninstall.sys.mjs",
      ]
 +
 +EXTRA_PP_JS_MODULES += ["AboutNewTab.sys.mjs"]
++
++if CONFIG["MOZ_CONTEXTUAL_SERVICES"]:
++    MOZ_SRC_FILES += ["ContextId.sys.mjs"]
 diff --git a/browser/moz.configure b/browser/moz.configure
-index 8979a2e..86369bc 100644
+index 8979a2e..bd3f865 100644
 --- a/browser/moz.configure
 +++ b/browser/moz.configure
-@@ -2,12 +2,44 @@
+@@ -2,12 +2,56 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -9862,6 +10242,18 @@ index 8979a2e..86369bc 100644
 +moz_newtab = depends("--enable-newtab")(lambda value: bool(value))
 +set_config("MOZ_NEWTAB", moz_newtab)
 +set_define("MOZ_NEWTAB", True, when=moz_newtab)
++
++option("--disable-quicksuggest", help="Do not build Firefox Suggest recommendations")
++moz_quicksuggest = depends("--enable-quicksuggest")(lambda value: bool(value))
++set_config("MOZ_QUICKSUGGEST", moz_quicksuggest)
++set_define("MOZ_QUICKSUGGEST", True, when=moz_quicksuggest)
++
++@depends(moz_newtab, moz_quicksuggest)
++def moz_contextual_services(newtab, quicksuggest):
++    return newtab or quicksuggest
++
++set_config("MOZ_CONTEXTUAL_SERVICES", moz_contextual_services)
++set_define("MOZ_CONTEXTUAL_SERVICES", True, when=moz_contextual_services)
 +
 +option("--disable-places-library", help="Do not build the Places Library window")
 +moz_places_library = depends("--enable-places-library")(lambda value: bool(value))
@@ -11704,37 +12096,6 @@ index 9811ab3..5efd435 100644
 +
 +if CONFIG["MOZ_PDFJS"]:
 +    MOZ_SRC_FILES += ["AboutPDFChild.sys.mjs", "AboutPDFParent.sys.mjs"]
-diff --git a/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs b/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs
-index c65f394..b374a8a 100644
---- a/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs
-+++ b/toolkit/components/contentrelevancy/ContentRelevancyManager.sys.mjs
-@@ -85,8 +85,11 @@ class RelevancyManager {
-    * Note that this should be called once only. `#enable` and `#disable` can be
-    * used to toggle the feature once the manager is initialized.
-    */
--  init(rustRelevancyStore = lazy.RelevancyStore) {
--    if (this.initialized) {
-+  init(rustRelevancyStore) {
-+    if (
-+      !Services.prefs.getBoolPref("browser.promotions.enabled", true) ||
-+      this.initialized
-+    ) {
-       return;
-     }
- 
-@@ -145,9 +148,10 @@ class RelevancyManager {
-    */
-   get shouldEnable() {
-     return (
--      lazy.NimbusFeatures.contentRelevancy.getVariable(
-+      Services.prefs.getBoolPref("browser.promotions.enabled", true) &&
-+      (lazy.NimbusFeatures.contentRelevancy.getVariable(
-         NIMBUS_VARIABLE_ENABLED
--      ) ?? false
-+      ) ?? false)
-     );
-   }
- 
 diff --git a/toolkit/components/doh/DoHConfig.sys.mjs b/toolkit/components/doh/DoHConfig.sys.mjs
 index 199ac3a..ebc61fd 100644
 --- a/toolkit/components/doh/DoHConfig.sys.mjs
@@ -12169,18 +12530,20 @@ index 5410ef3..db4be72 100644
      );
    },
 diff --git a/toolkit/components/moz.build b/toolkit/components/moz.build
-index 397419b..dfb983c 100644
+index 397419b..23e8835 100644
 --- a/toolkit/components/moz.build
 +++ b/toolkit/components/moz.build
-@@ -31,7 +31,6 @@ DIRS += [
+@@ -31,9 +31,7 @@ DIRS += [
      "commandlines",
      "content-classifier",
      "content-classifier/content_classifier_engine",
 -    "contentanalysis",
      "contentprefs",
-     "contentrelevancy",
+-    "contentrelevancy",
      "contextualidentity",
-@@ -56,13 +55,10 @@ DIRS += [
+     "crashes",
+     "crashmonitor",
+@@ -56,13 +54,10 @@ DIRS += [
      "kvstore",
      "media",
      "mediasniffer",
@@ -12194,7 +12557,7 @@ index 397419b..dfb983c 100644
      "places",
      "printing",
      "processtools",
-@@ -84,7 +80,6 @@ DIRS += [
+@@ -84,7 +79,6 @@ DIRS += [
      "startup",
      "statusfilter",
      "telemetry",
@@ -12202,7 +12565,7 @@ index 397419b..dfb983c 100644
      "thumbnails",
      "timermanager",
      "tooltiptext",
-@@ -103,7 +98,6 @@ DIRS += [
+@@ -103,7 +97,6 @@ DIRS += [
  if CONFIG["MOZ_BUILD_APP"] != "mobile/android":
      DIRS += [
          "aboutconfig",
@@ -12210,7 +12573,7 @@ index 397419b..dfb983c 100644
          "narrate",
          "pictureinpicture",
          "uniffi-js",
-@@ -145,9 +139,12 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] not in ("android", "windows"):
+@@ -145,9 +138,12 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] not in ("android", "windows"):
      DIRS += ["aboutwebauthn"]
  
  if CONFIG["MOZ_BUILD_APP"] == "browser":
@@ -12225,7 +12588,7 @@ index 397419b..dfb983c 100644
      DIRS += ["ipprotection"]
  
  DIRS += ["nimbus"]
-@@ -158,7 +155,7 @@ if CONFIG["MOZ_BACKGROUNDTASKS"]:
+@@ -158,7 +154,7 @@ if CONFIG["MOZ_BACKGROUNDTASKS"]:
  if CONFIG["MOZ_UNIFFI_FIXTURES"]:
      DIRS += ["uniffi-bindgen-gecko-js/tests"]
  
@@ -12234,7 +12597,7 @@ index 397419b..dfb983c 100644
      DIRS += ["aboutinference"]
  
  if CONFIG["OS_ARCH"] == "WINNT":
-@@ -167,3 +164,17 @@ if CONFIG["OS_ARCH"] == "WINNT":
+@@ -167,3 +163,20 @@ if CONFIG["OS_ARCH"] == "WINNT":
  UNIFIED_SOURCES += [
      "/toolkit/components/antitracking/ContentBlockingAllowList.cpp",
  ]
@@ -12252,6 +12615,9 @@ index 397419b..dfb983c 100644
 +
 +if CONFIG["MOZ_CONTENT_ANALYSIS"]:
 +    DIRS += ["contentanalysis"]
++
++if CONFIG["MOZ_QUICKSUGGEST"]:
++    DIRS += ["contentrelevancy"]
 diff --git a/toolkit/components/nimbus/ExperimentAPI.sys.mjs b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
 index eb1b2dd..ae9e14e 100644
 --- a/toolkit/components/nimbus/ExperimentAPI.sys.mjs
@@ -12810,6 +13176,2239 @@ index 08c587a..77bd06f 100644
  
  XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell.toml"]
  
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml b/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
+index d3345a0..9e26205 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
+@@ -18,15 +18,15 @@ harness = false
+ [dependencies]
+ uniffi = { workspace = true }
+ 
+-ads-client = "0.1"
++ads-client = { version = "0.1", optional = true }
+ autofill = { version = "0.1", features = ["keydb"] }
+ fxcontainers = "0.1"
+-context_id = "0.1"
++context_id = { version = "0.1", optional = true }
+ filter_adult = "0.1"
+-tabs = "0.1"
++tabs = { version = "0.1", optional = true }
+ search = "0.1"
+-suggest = "0.1"
+-relevancy = "0.1"
++suggest = { version = "0.1", optional = true }
++relevancy = { version = "0.1", optional = true }
+ webext-storage = "0.1"
+ error-support = { version = "0.1" }
+ tracing-support = "0.1"
+@@ -40,6 +40,10 @@ rc_crypto = { path = "../../../../third_party/application-services/components/su
+ mozilla-central-workspace-hack = { version = "0.1", features = ["gkrust-uniffi-components"], optional = true }
+ 
+ [features]
++ads = ["dep:ads-client", "contextual_services"]
++contextual_services = ["dep:context_id"]
++quicksuggest = ["dep:relevancy", "dep:suggest", "contextual_services"]
++sync = ["dep:tabs"]
+ # Should we depend on xpcom crates?
+ xpcom = []
+ mozbuild = ["dep:rc_crypto"]
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs b/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
+index 958a3f8..2a0ee27 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
+@@ -3,14 +3,19 @@
+ // file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ mod reexport_appservices_uniffi_scaffolding {
++    #[cfg(feature = "ads")]
+     ads_client::uniffi_reexport_scaffolding!();
+     autofill::uniffi_reexport_scaffolding!();
+     fxcontainers::uniffi_reexport_scaffolding!();
++    #[cfg(feature = "sync")]
+     tabs::uniffi_reexport_scaffolding!();
++    #[cfg(feature = "quicksuggest")]
+     relevancy::uniffi_reexport_scaffolding!();
++    #[cfg(feature = "quicksuggest")]
+     suggest::uniffi_reexport_scaffolding!();
+     webext_storage::uniffi_reexport_scaffolding!();
+     search::uniffi_reexport_scaffolding!();
++    #[cfg(feature = "contextual_services")]
+     context_id::uniffi_reexport_scaffolding!();
+     filter_adult::uniffi_reexport_scaffolding!();
+     error_support::uniffi_reexport_scaffolding!();
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build b/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build
+index 8814339..59bd637 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build
+@@ -3,31 +3,46 @@
+ # file, You can obtain one at http://mozilla.org/MPL/2.0/.
+ 
+ MOZ_SRC_FILES += [
+-    "generated/RustAdsClient.sys.mjs",
+     "generated/RustAutofill.sys.mjs",
+     "generated/RustBreachAlerts.sys.mjs",
+-    "generated/RustContextId.sys.mjs",
+     "generated/RustDbCrypto.sys.mjs",
+     "generated/RustFilterAdult.sys.mjs",
+     "generated/RustFxcontainers.sys.mjs",
+     "generated/RustInitRustComponents.sys.mjs",
+     "generated/RustLogins.sys.mjs",
+-    "generated/RustRelevancy.sys.mjs",
+     "generated/RustRemoteSettings.sys.mjs",
+     "generated/RustSearch.sys.mjs",
+-    "generated/RustSuggest.sys.mjs",
+     "generated/RustSync15.sys.mjs",
+-    "generated/RustTabs.sys.mjs",
+     "generated/RustTracing.sys.mjs",
+     "generated/RustViaduct.sys.mjs",
+     "generated/RustWebextstorage.sys.mjs",
+ ]
+ 
++uniffi_features = ["mozbuild"]
++
++if CONFIG["MOZ_NEWTAB"]:
++    MOZ_SRC_FILES += ["generated/RustAdsClient.sys.mjs"]
++    uniffi_features += ["ads"]
++
++if CONFIG["MOZ_SERVICES_SYNC"]:
++    MOZ_SRC_FILES += ["generated/RustTabs.sys.mjs"]
++    uniffi_features += ["sync"]
++
++if CONFIG["MOZ_QUICKSUGGEST"]:
++    MOZ_SRC_FILES += [
++        "generated/RustRelevancy.sys.mjs",
++        "generated/RustSuggest.sys.mjs",
++    ]
++    uniffi_features += ["quicksuggest"]
++
++if CONFIG["MOZ_CONTEXTUAL_SERVICES"]:
++    MOZ_SRC_FILES += ["generated/RustContextId.sys.mjs"]
++
+ with Files("**"):
+     BUG_COMPONENT = ("Toolkit", "UniFFI Bindings")
+ 
+ RustLibrary(
+-    "gkrust-uniffi-components", features=["mozbuild"], output_category="uniffi-target"
++    "gkrust-uniffi-components", features=uniffi_features, output_category="uniffi-target"
+ )
+ 
+ if CONFIG["MOZ_APPSERVICES_IN_TREE"]:
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/config.toml b/toolkit/components/uniffi-bindgen-gecko-js/config.toml
+index e4a8643..f85a45e 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/config.toml
++++ b/toolkit/components/uniffi-bindgen-gecko-js/config.toml
+@@ -8,6 +8,12 @@
+ # JavaScript that might fit your use case better.
+ 
+ # TODO: Upgrade the TOML crate and switch to array of tables syntax.
++# cpp_ifdef guards the component's calls, pointer types and callbacks while
++# preserving all callable IDs. Keep the corresponding Rust dependency features
++# and generated JS installation in sync with this build flag.
++
++[ads_client]
++cpp_ifdef = "MOZ_NEWTAB"
+ 
+ [ads_client.async_wrappers]
+ MozAdsClient = "AsyncWrapped"
+@@ -50,6 +56,9 @@ ContainersStore = "Sync"
+ "normalize_site" = "Sync"
+ "resolve_color" = "Sync"
+ 
++[context_id]
++cpp_ifdef = "MOZ_CONTEXTUAL_SERVICES"
++
+ [context_id.async_wrappers]
+ ContextIDComponent = "AsyncWrapped"
+ "ContextIDComponent.new" = "Sync"
+@@ -64,6 +73,9 @@ ContextIDComponent = "AsyncWrapped"
+ SearchEngineSelector = "Sync"
+ "SearchEngineSelector.use_remote_settings_server" = "AsyncWrapped"
+ 
++[suggest]
++cpp_ifdef = "MOZ_QUICKSUGGEST"
++
+ [suggest.async_wrappers]
+ SuggestStore = "AsyncWrapped"
+ "SuggestStore.interrupt" = "Sync"
+@@ -78,6 +90,9 @@ SuggestStore = "AsyncWrapped"
+ "SuggestStoreBuilder.remote_settings_service" = "Sync"
+ "raw_suggestion_url_matches" = "Sync"
+ 
++[relevancy]
++cpp_ifdef = "MOZ_QUICKSUGGEST"
++
+ [relevancy.async_wrappers]
+ "score" = "Sync"
+ RelevancyStore = "Sync"
+@@ -105,6 +120,9 @@ RemoteSettingsClient = "AsyncWrapped"
+ "ApplicationErrorReporter.report_error" = "FireAndForget"
+ "ApplicationErrorReporter.report_breadcrumb" = "FireAndForget"
+ 
++[tabs]
++cpp_ifdef = "MOZ_SERVICES_SYNC"
++
+ [tabs.async_wrappers]
+ RemoteCommandStore = "AsyncWrapped"
+ TabsBridgedEngine = "AsyncWrapped"
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs
+index 09a6ce2..b2de51d 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs
+@@ -84,6 +84,9 @@ struct PipelineArgs {
+ /// Configuration for a single Component
+ #[derive(Clone, Default, Debug, Deserialize, Serialize, Node)]
+ pub struct Config {
++    /// C++ build flag controlling this component; callable IDs remain unchanged.
++    #[serde(default)]
++    pub cpp_ifdef: Option<String>,
+     #[serde(default)]
+     pub async_wrappers: IndexMap<String, ConcurrencyMode>,
+     #[serde(default)]
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs
+index 14b6492..15e46dc 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs
+@@ -65,6 +65,7 @@ pub fn cpp_callback_interface(
+     self_type: &TypeNode,
+     vtable: &VTable,
+     context: &Context,
++    cpp_ifdef: Option<String>,
+ ) -> Result<CppCallbackInterface> {
+     let id = context.callback_interface_id(self_type.id)?;
+     let ffi_value_class = match &self_type.ty {
+@@ -75,6 +76,7 @@ pub fn cpp_callback_interface(
+     };
+ 
+     Ok(CppCallbackInterface {
++        cpp_ifdef,
+         id,
+         name: interface_name.to_string(),
+         ffi_value_class,
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/namespaces.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/namespaces.rs
+index bed3252..9bae1e4 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/namespaces.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/namespaces.rs
+@@ -17,6 +17,7 @@ pub fn map_namespace(input: general::Namespace, context: &Context) -> Result<Nam
+         .collect();
+ 
+     Ok(Namespace {
++        cpp_ifdef: config.cpp_ifdef.clone(),
+         name: input.name,
+         docstring: input.docstring,
+         functions: input.functions.map_node(&context)?,
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs
+index 2b7e403..b553cae 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs
+@@ -76,6 +76,7 @@ pub struct BuiltinTypes {
+ #[map_node(namespaces::map_namespace)]
+ #[template(path = "js/Module.sys.mjs", escape = "none")]
+ pub struct Namespace {
++    pub cpp_ifdef: Option<String>,
+     pub name: String,
+     pub docstring: Option<String>,
+     pub functions: Vec<Function>,
+@@ -273,6 +274,7 @@ pub struct ObjectTraitImpl {
+ // A `PointerType` const to define in the C++ code
+ #[derive(Debug, Clone, Node)]
+ pub struct PointerType {
++    pub cpp_ifdef: Option<String>,
+     pub id: u64,
+     pub name: String,
+     pub label: String,
+@@ -291,6 +293,7 @@ pub struct PointerTypeTraitInterfaceInfo {
+ // A Scaffolding call implemented in the C++ code
+ #[derive(Debug, Clone, Node)]
+ pub struct ScaffoldingCall {
++    pub cpp_ifdef: Option<String>,
+     pub id: u64,
+     pub ffi_func: FfiFunction,
+     pub arguments: Vec<Argument>,
+@@ -300,6 +303,7 @@ pub struct ScaffoldingCall {
+ // Used to generate the C++ callback interface code
+ #[derive(Debug, Clone, Node)]
+ pub struct CppCallbackInterface {
++    pub cpp_ifdef: Option<String>,
+     pub id: u64,
+     pub name: String,
+     /// C++ class that handles:
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
+index 7724c34..e71ac1a 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
+@@ -92,6 +92,7 @@ impl RootBuilder {
+                     let id = context.pointer_id(int.self_type.id)?;
+                     let type_id = int.self_type.id;
+                     pointer_types.push(PointerType {
++                        cpp_ifdef: namespace.cpp_ifdef.clone(),
+                         id,
+                         name: format!("kPointerType{id}"),
+                         ffi_value_class: format!("FfiValueObjectHandle{type_id}"),
+@@ -131,46 +132,49 @@ impl RootBuilder {
+                     _ => None,
+                 })
+                 .collect();
+-            lib.namespaces.try_visit(|callable: &Callable| {
+-                // Callback interface methods don't have scaffolding functions associated with them
+-                if matches!(callable.kind, CallableKind::VTableMethod { .. }) {
+-                    return Ok(());
+-                }
+-                if !seen.insert(callable.id) {
+-                    return Ok(());
+-                }
++            for namespace in &lib.namespaces {
++                namespace.try_visit(|callable: &Callable| {
++                    // Callback interface methods don't have scaffolding functions associated with them
++                    if matches!(callable.kind, CallableKind::VTableMethod { .. }) {
++                        return Ok(());
++                    }
++                    if !seen.insert(callable.id) {
++                        return Ok(());
++                    }
+ 
+-                let ffi_func = *ffi_func_map.get(&callable.ffi_func.0).ok_or_else(|| {
+-                    anyhow!(
+-                        "`populate_scaffolding_calls`: failed to find ffi function: {}",
+-                        callable.ffi_func.0,
+-                    )
+-                })?;
++                    let ffi_func = *ffi_func_map.get(&callable.ffi_func.0).ok_or_else(|| {
++                        anyhow!(
++                            "`populate_scaffolding_calls`: failed to find ffi function: {}",
++                            callable.ffi_func.0,
++                        )
++                    })?;
+ 
+-                let mut arguments = match &callable.kind {
+-                    CallableKind::Method { self_type, .. } => {
+-                        let ty = self_type.clone();
+-                        vec![Argument {
+-                            name: "uniffi_ptr".to_string(),
+-                            ffi_value_class: ffi_types::ffi_value_class(&ty)?,
+-                            ty,
+-                            by_ref: true,
+-                            optional: false,
+-                            default: None,
+-                        }]
+-                    }
+-                    _ => vec![],
+-                };
+-                arguments.extend(callable.arguments.clone());
++                    let mut arguments = match &callable.kind {
++                        CallableKind::Method { self_type, .. } => {
++                            let ty = self_type.clone();
++                            vec![Argument {
++                                name: "uniffi_ptr".to_string(),
++                                ffi_value_class: ffi_types::ffi_value_class(&ty)?,
++                                ty,
++                                by_ref: true,
++                                optional: false,
++                                default: None,
++                            }]
++                        }
++                        _ => vec![],
++                    };
++                    arguments.extend(callable.arguments.clone());
+ 
+-                calls.push(ScaffoldingCall {
+-                    id: context.map_callable_id(callable.id),
+-                    ffi_func: ffi_func.clone(),
+-                    arguments,
+-                    return_ty: callable.return_type.clone(),
+-                });
+-                Ok(())
+-            })?;
++                    calls.push(ScaffoldingCall {
++                        cpp_ifdef: namespace.cpp_ifdef.clone(),
++                        id: context.map_callable_id(callable.id),
++                        ffi_func: ffi_func.clone(),
++                        arguments,
++                        return_ty: callable.return_type.clone(),
++                    });
++                    Ok(())
++                })?;
++            }
+             calls.sort_by_key(|c| c.id);
+             lib.scaffolding_calls = calls;
+         }
+@@ -180,27 +184,33 @@ impl RootBuilder {
+     fn populate_callback_interfaces(&mut self, context: &Context) -> Result<()> {
+         for lib in self.libs_mut() {
+             let mut callback_interfaces = vec![];
+-            lib.namespaces.try_visit(|cbi: &CallbackInterface| {
+-                callback_interfaces.push(callback_interfaces::cpp_callback_interface(
+-                    &cbi.name,
+-                    &cbi.self_type,
+-                    &cbi.vtable,
+-                    context,
+-                )?);
+-                Ok(())
+-            })?;
+-
+-            lib.namespaces.try_visit(|int: &Interface| {
+-                if let Some(vtable) = &int.vtable {
++            for namespace in &lib.namespaces {
++                namespace.try_visit(|cbi: &CallbackInterface| {
+                     callback_interfaces.push(callback_interfaces::cpp_callback_interface(
+-                        &int.name,
+-                        &int.self_type,
+-                        vtable,
++                        &cbi.name,
++                        &cbi.self_type,
++                        &cbi.vtable,
+                         context,
++                        namespace.cpp_ifdef.clone(),
+                     )?);
+-                }
+-                Ok(())
+-            })?;
++                    Ok(())
++                })?;
++            }
++
++            for namespace in &lib.namespaces {
++                namespace.try_visit(|int: &Interface| {
++                    if let Some(vtable) = &int.vtable {
++                        callback_interfaces.push(callback_interfaces::cpp_callback_interface(
++                            &int.name,
++                            &int.self_type,
++                            vtable,
++                            context,
++                            namespace.cpp_ifdef.clone(),
++                        )?);
++                    }
++                    Ok(())
++                })?;
++            }
+             lib.callback_interfaces = callback_interfaces;
+         }
+         Ok(())
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp
+index 442aa66..c9fff5e 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp
+@@ -10,6 +10,9 @@
+ {{ lib.ifdef_start() }}
+ 
+ {%- for cbi in lib.callback_interfaces %}
++{%- if let Some(cpp_ifdef) = cbi.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+ {%- if let Some(ffi_value_class) = cbi.ffi_value_class %}
+ 
+ // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
+@@ -72,6 +75,10 @@ class {{ ffi_value_class }} {
+   }
+ };
+ 
++{%- endif %}
++
++{%- if cbi.cpp_ifdef.is_some() %}
++#endif
+ {%- endif %}
+ {%- endfor %}
+ {{ lib.ifdef_end() }}
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaces.cpp b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaces.cpp
+index c04f6ac..afef8b4 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaces.cpp
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaces.cpp
+@@ -83,6 +83,9 @@ public:
+ {{ lib.ifdef_start() }}
+ 
+ {%- for cbi in lib.callback_interfaces %}
++{%- if let Some(cpp_ifdef) = cbi.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+ static StaticRefPtr<dom::UniFFICallbackHandler> {{ cbi.handler_var }};
+ 
+ {%- for meth in cbi.methods %}
+@@ -355,6 +358,10 @@ static {{ cbi.vtable_struct_type.type_name }} {{ cbi.vtable_var }} {
+   {%- endfor %}
+ };
+ 
++
++{%- if cbi.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
+ {%- endfor %}
+ {{ lib.ifdef_end() }}
+ {%- endfor %}
+@@ -365,6 +372,9 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+ {{ lib.ifdef_start() }}
+ 
+     {%- for cbi in lib.callback_interfaces %}
++{%- if let Some(cpp_ifdef) = cbi.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+     case {{ cbi.id }}: {
+       if ({{ cbi.handler_var }}) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for {{ cbi.name }}"_ns);
+@@ -377,7 +387,11 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+     }
+ 
+ 
+-    {%- endfor %}
++
++{%- if cbi.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
++{%- endfor %}
+ {{ lib.ifdef_end() }}
+     {%- endfor %}
+ 
+@@ -393,6 +407,9 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+ {{ lib.ifdef_start() }}
+ 
+     {%- for cbi in lib.callback_interfaces %}
++{%- if let Some(cpp_ifdef) = cbi.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+     case {{ cbi.id }}: {
+       if (!{{ cbi.handler_var }}) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for {{ cbi.name }}"_ns);
+@@ -404,7 +421,11 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+     }
+ 
+ 
+-    {%- endfor %}
++
++{%- if cbi.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
++{%- endfor %}
+ {{ lib.ifdef_end() }}
+     {%- endfor %}
+ 
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/PointerTypes.cpp b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/PointerTypes.cpp
+index 5a3ac3d..f8541cd 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/PointerTypes.cpp
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/PointerTypes.cpp
+@@ -6,6 +6,9 @@
+ {%- for lib in root.libraries() %}
+ {{ lib.ifdef_start() }}
+ {%- for pointer_type in lib.pointer_types %}
++{%- if let Some(cpp_ifdef) = pointer_type.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+ 
+ const static mozilla::uniffi::UniFFIPointerType {{ pointer_type.name }} {
+   "{{ pointer_type.label }}"_ns,
+@@ -200,6 +203,10 @@ class {{ pointer_type.ffi_value_class }} {
+ };
+ {%- endmatch %}
+ 
++
++{%- if pointer_type.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
+ {%- endfor %}
+ {{ lib.ifdef_end() }}
+ {%- endfor %}
+@@ -210,11 +217,18 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+     {%- for lib in root.libraries() %}
+ {{ lib.ifdef_start() }}
+     {%- for pointer_type in lib.pointer_types %}
++{%- if let Some(cpp_ifdef) = pointer_type.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+     case {{ pointer_type.id }}: {
+       type = &{{ pointer_type.name }};
+       break;
+     }
+-    {%- endfor %}
++
++{%- if pointer_type.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
++{%- endfor %}
+ {{ lib.ifdef_end() }}
+     {%- endfor %}
+     default:
+@@ -229,11 +243,18 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+     {%- for lib in root.libraries() %}
+ {{ lib.ifdef_start() }}
+     {%- for pointer_type in lib.pointer_types %}
++{%- if let Some(cpp_ifdef) = pointer_type.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+     case {{ pointer_type.id }}: {
+       type = &{{ pointer_type.name }};
+       break;
+     }
+-    {%- endfor %}
++
++{%- if pointer_type.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
++{%- endfor %}
+ {{ lib.ifdef_end() }}
+     {%- endfor %}
+     default:
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/ScaffoldingCalls.cpp b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/ScaffoldingCalls.cpp
+index f98c484..eac2545 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/ScaffoldingCalls.cpp
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/ScaffoldingCalls.cpp
+@@ -6,6 +6,9 @@
+ {%- for lib in root.libraries() %}
+ {{ lib.ifdef_start() }}
+ {%- for scaffolding_call in lib.scaffolding_calls %}
++{%- if let Some(cpp_ifdef) = scaffolding_call.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+ {%- match scaffolding_call.ffi_func.async_data %}
+ {%- when None %}
+ class {{ scaffolding_call.handler_class_name() }} : public UniffiSyncCallHandler {
+@@ -124,6 +127,10 @@ public:
+ };
+ {%- endmatch %}
+ 
++
++{%- if scaffolding_call.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
+ {%- endfor %}
+ {{ lib.ifdef_end() }}
+ {%- endfor %}
+@@ -133,12 +140,19 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+   {%- for lib in root.libraries() %}
+ {{ lib.ifdef_start() }}
+     {%- for call in lib.scaffolding_calls %}
++{%- if let Some(cpp_ifdef) = call.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+     {%- if !call.is_async() %}
+     case {{ call.id }}: {
+       return std::make_unique<{{ call.handler_class_name() }}>();
+     }
+     {%- endif %}
+-    {%- endfor %}
++
++{%- if call.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
++{%- endfor %}
+ {{ lib.ifdef_end() }}
+     {%- endfor %}
+ 
+@@ -152,12 +166,19 @@ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
+     {%- for lib in root.libraries() %}
+ {{ lib.ifdef_start() }}
+     {%- for call in lib.scaffolding_calls %}
++{%- if let Some(cpp_ifdef) = call.cpp_ifdef %}
++#ifdef {{ cpp_ifdef }}
++{%- endif %}
+     {%- if call.is_async() %}
+     case {{ call.id }}: {
+       return std::make_unique<{{ call.handler_class_name() }}>();
+     }
+     {%- endif %}
+-    {%- endfor %}
++
++{%- if call.cpp_ifdef.is_some() %}
++#endif
++{%- endif %}
++{%- endfor %}
+ {{ lib.ifdef_end() }}
+     {%- endfor %}
+ 
+diff --git a/toolkit/components/uniffi-js/GeneratedScaffolding.cpp b/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
+index 70881c9..31f6275 100644
+--- a/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
++++ b/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
+@@ -1353,6 +1353,7 @@ extern "C" {
+ // Define pointer types
+ 
+ 
++#ifdef MOZ_NEWTAB
+ const static mozilla::uniffi::UniFFIPointerType kPointerType0 {
+   "ads_client::MozAdsClient"_ns,
+   uniffi_ads_client_fn_clone_mozadsclient,
+@@ -1432,7 +1433,9 @@ class FfiValueObjectHandle49 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
++#ifdef MOZ_NEWTAB
+ const static mozilla::uniffi::UniFFIPointerType kPointerType1 {
+   "ads_client::MozAdsClientBuilder"_ns,
+   uniffi_ads_client_fn_clone_mozadsclientbuilder,
+@@ -1512,6 +1515,7 @@ class FfiValueObjectHandle51 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType2 {
+   "autofill::AddressesBridgedEngine"_ns,
+@@ -1833,6 +1837,7 @@ class FfiValueObjectHandle845 {
+   }
+ };
+ 
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ const static mozilla::uniffi::UniFFIPointerType kPointerType6 {
+   "context_id::ContextIdComponent"_ns,
+   uniffi_context_id_fn_clone_contextidcomponent,
+@@ -1912,6 +1917,7 @@ class FfiValueObjectHandle1055 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType7 {
+   "db_crypto::EncryptorDecryptor"_ns,
+@@ -2815,6 +2821,7 @@ class FfiValueObjectHandle122 {
+   }
+ };
+ 
++#ifdef MOZ_QUICKSUGGEST
+ const static mozilla::uniffi::UniFFIPointerType kPointerType17 {
+   "relevancy::RelevancyStore"_ns,
+   uniffi_relevancy_fn_clone_relevancystore,
+@@ -2894,6 +2901,7 @@ class FfiValueObjectHandle2506 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType18 {
+   "remote_settings::RemoteSettingsClient"_ns,
+@@ -3135,6 +3143,7 @@ class FfiValueObjectHandle2899 {
+   }
+ };
+ 
++#ifdef MOZ_QUICKSUGGEST
+ const static mozilla::uniffi::UniFFIPointerType kPointerType21 {
+   "suggest::SuggestStore"_ns,
+   uniffi_suggest_fn_clone_suggeststore,
+@@ -3214,7 +3223,9 @@ class FfiValueObjectHandle235 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
++#ifdef MOZ_QUICKSUGGEST
+ const static mozilla::uniffi::UniFFIPointerType kPointerType22 {
+   "suggest::SuggestStoreBuilder"_ns,
+   uniffi_suggest_fn_clone_suggeststorebuilder,
+@@ -3294,7 +3305,9 @@ class FfiValueObjectHandle236 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
++#ifdef MOZ_SERVICES_SYNC
+ const static mozilla::uniffi::UniFFIPointerType kPointerType23 {
+   "tabs::RemoteCommandStore"_ns,
+   uniffi_tabs_fn_clone_remotecommandstore,
+@@ -3374,7 +3387,9 @@ class FfiValueObjectHandle254 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
++#ifdef MOZ_SERVICES_SYNC
+ const static mozilla::uniffi::UniFFIPointerType kPointerType24 {
+   "tabs::TabsBridgedEngine"_ns,
+   uniffi_tabs_fn_clone_tabsbridgedengine,
+@@ -3454,7 +3469,9 @@ class FfiValueObjectHandle251 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
++#ifdef MOZ_SERVICES_SYNC
+ const static mozilla::uniffi::UniFFIPointerType kPointerType25 {
+   "tabs::TabsStore"_ns,
+   uniffi_tabs_fn_clone_tabsstore,
+@@ -3534,6 +3551,7 @@ class FfiValueObjectHandle3498 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType26 {
+   "viaduct::Backend"_ns,
+@@ -4284,14 +4302,18 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+   const UniFFIPointerType* type;
+   switch (aId) {
+ 
++#ifdef MOZ_NEWTAB
+     case 0: {
+       type = &kPointerType0;
+       break;
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 1: {
+       type = &kPointerType1;
+       break;
+     }
++#endif
+     case 2: {
+       type = &kPointerType2;
+       break;
+@@ -4308,10 +4330,12 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+       type = &kPointerType5;
+       break;
+     }
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 6: {
+       type = &kPointerType6;
+       break;
+     }
++#endif
+     case 7: {
+       type = &kPointerType7;
+       break;
+@@ -4352,10 +4376,12 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+       type = &kPointerType16;
+       break;
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 17: {
+       type = &kPointerType17;
+       break;
+     }
++#endif
+     case 18: {
+       type = &kPointerType18;
+       break;
+@@ -4368,26 +4394,36 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+       type = &kPointerType20;
+       break;
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 21: {
+       type = &kPointerType21;
+       break;
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 22: {
+       type = &kPointerType22;
+       break;
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 23: {
+       type = &kPointerType23;
+       break;
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 24: {
+       type = &kPointerType24;
+       break;
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 25: {
+       type = &kPointerType25;
+       break;
+     }
++#endif
+     case 26: {
+       type = &kPointerType26;
+       break;
+@@ -4433,14 +4469,18 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+   const UniFFIPointerType* type;
+   switch (aId) {
+ 
++#ifdef MOZ_NEWTAB
+     case 0: {
+       type = &kPointerType0;
+       break;
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 1: {
+       type = &kPointerType1;
+       break;
+     }
++#endif
+     case 2: {
+       type = &kPointerType2;
+       break;
+@@ -4457,10 +4497,12 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+       type = &kPointerType5;
+       break;
+     }
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 6: {
+       type = &kPointerType6;
+       break;
+     }
++#endif
+     case 7: {
+       type = &kPointerType7;
+       break;
+@@ -4501,10 +4543,12 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+       type = &kPointerType16;
+       break;
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 17: {
+       type = &kPointerType17;
+       break;
+     }
++#endif
+     case 18: {
+       type = &kPointerType18;
+       break;
+@@ -4517,26 +4561,36 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+       type = &kPointerType20;
+       break;
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 21: {
+       type = &kPointerType21;
+       break;
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 22: {
+       type = &kPointerType22;
+       break;
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 23: {
+       type = &kPointerType23;
+       break;
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 24: {
+       type = &kPointerType24;
+       break;
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 25: {
+       type = &kPointerType25;
+       break;
+     }
++#endif
+     case 26: {
+       type = &kPointerType26;
+       break;
+@@ -4588,6 +4642,7 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+ // These need to come first so they're defined for the scaffolding call code
+ 
+ 
++#ifdef MOZ_NEWTAB
+ // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
+ extern "C" void callback_free_0(uint64_t uniffiHandle);
+ 
+@@ -4647,7 +4702,9 @@ class FfiValueObjectHandle53 {
+     ReleaseHandleIfSet();
+   }
+ };
++#endif
+ 
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
+ extern "C" void callback_free_1(uint64_t uniffiHandle);
+ 
+@@ -4707,6 +4764,7 @@ class FfiValueObjectHandle94 {
+     ReleaseHandleIfSet();
+   }
+ };
++#endif
+ 
+ // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
+ extern "C" void callback_free_5(uint64_t uniffiHandle);
+@@ -5948,6 +6006,7 @@ public:
+     );
+   }
+ };
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler26 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -5991,6 +6050,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler27 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6034,6 +6095,7 @@ public:
+     );
+   }
+ };
++#endif
+ class ScaffoldingCallHandler28 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6330,6 +6392,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler38 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6359,6 +6422,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler39 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6400,6 +6465,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler40 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6441,6 +6508,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler41 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6488,6 +6557,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler42 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6537,6 +6608,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler43 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6586,6 +6659,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler44 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6635,6 +6710,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler45 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6684,6 +6761,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler46 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6713,6 +6792,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler47 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6740,6 +6821,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler48 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6777,6 +6860,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler49 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6820,6 +6905,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler50 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6863,6 +6950,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_NEWTAB
+ class ScaffoldingCallHandler51 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -6906,6 +6995,7 @@ public:
+     );
+   }
+ };
++#endif
+ class ScaffoldingCallHandler52 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -9422,6 +9512,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ class ScaffoldingCallHandler120 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -9477,6 +9568,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ class ScaffoldingCallHandler121 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -9506,6 +9599,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ class ScaffoldingCallHandler122 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -9549,6 +9644,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ class ScaffoldingCallHandler123 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -9578,6 +9675,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
+ class ScaffoldingCallHandler124 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -12780,6 +12878,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler206 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -12823,6 +12922,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler207 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -12864,6 +12965,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler208 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -12913,6 +13016,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler209 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -12960,6 +13065,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler210 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -12989,6 +13096,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler211 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13018,6 +13127,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler212 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13067,6 +13178,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler213 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13110,6 +13223,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler214 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13139,6 +13254,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler215 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13176,6 +13293,7 @@ public:
+     );
+   }
+ };
++#endif
+ class ScaffoldingCallHandler216 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13955,6 +14073,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler237 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -13998,6 +14117,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler238 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14035,6 +14156,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler239 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14064,6 +14187,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler240 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14093,6 +14218,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler241 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14128,6 +14255,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler242 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14163,6 +14292,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler243 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14198,6 +14329,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler244 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14241,6 +14374,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler245 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14296,6 +14431,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler246 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14333,6 +14470,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler247 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14376,6 +14515,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler248 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14419,6 +14560,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler249 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14454,6 +14597,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler250 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14497,6 +14642,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler251 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14540,6 +14687,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler252 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14583,6 +14732,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler253 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14626,6 +14777,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler254 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14653,6 +14806,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler255 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14690,6 +14845,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler256 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14733,6 +14890,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler257 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14776,6 +14935,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler258 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14825,6 +14986,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler259 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14868,6 +15031,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler260 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14911,6 +15076,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_QUICKSUGGEST
+ class ScaffoldingCallHandler261 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -14954,6 +15121,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler262 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15003,6 +15172,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler263 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15058,6 +15229,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler264 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15095,6 +15268,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler265 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15144,6 +15319,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler266 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15187,6 +15364,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler267 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15230,6 +15409,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler268 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15273,6 +15454,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler269 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15310,6 +15493,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler270 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15339,6 +15524,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler271 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15368,6 +15555,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler272 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15405,6 +15594,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler273 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15440,6 +15631,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler274 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15481,6 +15674,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler275 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15516,6 +15711,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler276 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15545,6 +15742,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler277 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15582,6 +15781,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler278 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15611,6 +15812,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler279 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15640,6 +15843,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler280 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15677,6 +15882,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler281 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15714,6 +15921,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler282 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15743,6 +15952,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler283 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15780,6 +15991,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler284 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15817,6 +16030,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler285 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15846,6 +16061,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler286 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15881,6 +16098,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler287 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -15916,6 +16135,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
+ class ScaffoldingCallHandler288 : public UniffiAsyncCallHandler {
+ public:
+   ScaffoldingCallHandler288() : UniffiAsyncCallHandler(
+@@ -20434,12 +20654,16 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+     case 25: {
+       return std::make_unique<ScaffoldingCallHandler25>();
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 26: {
+       return std::make_unique<ScaffoldingCallHandler26>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 27: {
+       return std::make_unique<ScaffoldingCallHandler27>();
+     }
++#endif
+     case 28: {
+       return std::make_unique<ScaffoldingCallHandler28>();
+     }
+@@ -20467,48 +20691,76 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+     case 37: {
+       return std::make_unique<ScaffoldingCallHandler37>();
+     }
++#ifdef MOZ_NEWTAB
+     case 38: {
+       return std::make_unique<ScaffoldingCallHandler38>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 39: {
+       return std::make_unique<ScaffoldingCallHandler39>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 40: {
+       return std::make_unique<ScaffoldingCallHandler40>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 41: {
+       return std::make_unique<ScaffoldingCallHandler41>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 42: {
+       return std::make_unique<ScaffoldingCallHandler42>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 43: {
+       return std::make_unique<ScaffoldingCallHandler43>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 44: {
+       return std::make_unique<ScaffoldingCallHandler44>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 45: {
+       return std::make_unique<ScaffoldingCallHandler45>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 46: {
+       return std::make_unique<ScaffoldingCallHandler46>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 47: {
+       return std::make_unique<ScaffoldingCallHandler47>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 48: {
+       return std::make_unique<ScaffoldingCallHandler48>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 49: {
+       return std::make_unique<ScaffoldingCallHandler49>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 50: {
+       return std::make_unique<ScaffoldingCallHandler50>();
+     }
++#endif
++#ifdef MOZ_NEWTAB
+     case 51: {
+       return std::make_unique<ScaffoldingCallHandler51>();
+     }
++#endif
+     case 52: {
+       return std::make_unique<ScaffoldingCallHandler52>();
+     }
+@@ -20713,18 +20965,26 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+     case 119: {
+       return std::make_unique<ScaffoldingCallHandler119>();
+     }
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 120: {
+       return std::make_unique<ScaffoldingCallHandler120>();
+     }
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 121: {
+       return std::make_unique<ScaffoldingCallHandler121>();
+     }
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 122: {
+       return std::make_unique<ScaffoldingCallHandler122>();
+     }
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 123: {
+       return std::make_unique<ScaffoldingCallHandler123>();
+     }
++#endif
+     case 124: {
+       return std::make_unique<ScaffoldingCallHandler124>();
+     }
+@@ -20962,36 +21222,56 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+     case 205: {
+       return std::make_unique<ScaffoldingCallHandler205>();
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 206: {
+       return std::make_unique<ScaffoldingCallHandler206>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 207: {
+       return std::make_unique<ScaffoldingCallHandler207>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 208: {
+       return std::make_unique<ScaffoldingCallHandler208>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 209: {
+       return std::make_unique<ScaffoldingCallHandler209>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 210: {
+       return std::make_unique<ScaffoldingCallHandler210>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 211: {
+       return std::make_unique<ScaffoldingCallHandler211>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 212: {
+       return std::make_unique<ScaffoldingCallHandler212>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 213: {
+       return std::make_unique<ScaffoldingCallHandler213>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 214: {
+       return std::make_unique<ScaffoldingCallHandler214>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 215: {
+       return std::make_unique<ScaffoldingCallHandler215>();
+     }
++#endif
+     case 216: {
+       return std::make_unique<ScaffoldingCallHandler216>();
+     }
+@@ -21055,159 +21335,261 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+     case 236: {
+       return std::make_unique<ScaffoldingCallHandler236>();
+     }
++#ifdef MOZ_QUICKSUGGEST
+     case 237: {
+       return std::make_unique<ScaffoldingCallHandler237>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 238: {
+       return std::make_unique<ScaffoldingCallHandler238>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 239: {
+       return std::make_unique<ScaffoldingCallHandler239>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 240: {
+       return std::make_unique<ScaffoldingCallHandler240>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 241: {
+       return std::make_unique<ScaffoldingCallHandler241>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 242: {
+       return std::make_unique<ScaffoldingCallHandler242>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 243: {
+       return std::make_unique<ScaffoldingCallHandler243>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 244: {
+       return std::make_unique<ScaffoldingCallHandler244>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 245: {
+       return std::make_unique<ScaffoldingCallHandler245>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 246: {
+       return std::make_unique<ScaffoldingCallHandler246>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 247: {
+       return std::make_unique<ScaffoldingCallHandler247>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 248: {
+       return std::make_unique<ScaffoldingCallHandler248>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 249: {
+       return std::make_unique<ScaffoldingCallHandler249>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 250: {
+       return std::make_unique<ScaffoldingCallHandler250>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 251: {
+       return std::make_unique<ScaffoldingCallHandler251>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 252: {
+       return std::make_unique<ScaffoldingCallHandler252>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 253: {
+       return std::make_unique<ScaffoldingCallHandler253>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 254: {
+       return std::make_unique<ScaffoldingCallHandler254>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 255: {
+       return std::make_unique<ScaffoldingCallHandler255>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 256: {
+       return std::make_unique<ScaffoldingCallHandler256>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 257: {
+       return std::make_unique<ScaffoldingCallHandler257>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 258: {
+       return std::make_unique<ScaffoldingCallHandler258>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 259: {
+       return std::make_unique<ScaffoldingCallHandler259>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 260: {
+       return std::make_unique<ScaffoldingCallHandler260>();
+     }
++#endif
++#ifdef MOZ_QUICKSUGGEST
+     case 261: {
+       return std::make_unique<ScaffoldingCallHandler261>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 262: {
+       return std::make_unique<ScaffoldingCallHandler262>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 263: {
+       return std::make_unique<ScaffoldingCallHandler263>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 264: {
+       return std::make_unique<ScaffoldingCallHandler264>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 265: {
+       return std::make_unique<ScaffoldingCallHandler265>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 266: {
+       return std::make_unique<ScaffoldingCallHandler266>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 267: {
+       return std::make_unique<ScaffoldingCallHandler267>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 268: {
+       return std::make_unique<ScaffoldingCallHandler268>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 269: {
+       return std::make_unique<ScaffoldingCallHandler269>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 270: {
+       return std::make_unique<ScaffoldingCallHandler270>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 271: {
+       return std::make_unique<ScaffoldingCallHandler271>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 272: {
+       return std::make_unique<ScaffoldingCallHandler272>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 273: {
+       return std::make_unique<ScaffoldingCallHandler273>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 274: {
+       return std::make_unique<ScaffoldingCallHandler274>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 275: {
+       return std::make_unique<ScaffoldingCallHandler275>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 276: {
+       return std::make_unique<ScaffoldingCallHandler276>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 277: {
+       return std::make_unique<ScaffoldingCallHandler277>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 278: {
+       return std::make_unique<ScaffoldingCallHandler278>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 279: {
+       return std::make_unique<ScaffoldingCallHandler279>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 280: {
+       return std::make_unique<ScaffoldingCallHandler280>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 281: {
+       return std::make_unique<ScaffoldingCallHandler281>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 282: {
+       return std::make_unique<ScaffoldingCallHandler282>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 283: {
+       return std::make_unique<ScaffoldingCallHandler283>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 284: {
+       return std::make_unique<ScaffoldingCallHandler284>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 285: {
+       return std::make_unique<ScaffoldingCallHandler285>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 286: {
+       return std::make_unique<ScaffoldingCallHandler286>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 287: {
+       return std::make_unique<ScaffoldingCallHandler287>();
+     }
++#endif
+     case 289: {
+       return std::make_unique<ScaffoldingCallHandler289>();
+     }
+@@ -21770,6 +22152,7 @@ public:
+ 
+ // Callback interface method handlers, vtables, etc.
+ 
++#ifdef MOZ_NEWTAB
+ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler0;
+ /**
+  * Callback method handler subclass for callback_interface_method_0_0
+@@ -22108,6 +22491,8 @@ static VTableCallbackInterfaceAdsClientMozAdsTelemetry kUniffiVtable0 {
+   callback_interface_method_0_3,
+   callback_interface_method_0_4,
+ };
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler1;
+ /**
+  * Callback method handler subclass for callback_interface_method_1_0
+@@ -22251,6 +22636,7 @@ static VTableCallbackInterfaceContextIdContextIdCallback kUniffiVtable1 {
+   callback_interface_method_1_0,
+   callback_interface_method_1_1,
+ };
++#endif
+ static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler5;
+ /**
+  * Callback method handler subclass for callback_interface_method_5_0
+@@ -24186,6 +24572,7 @@ static VTableCallbackInterfaceUniffiBindingsTestsTestTraitInterface kUniffiVtabl
+ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCallbackHandler, ErrorResult& aError) {
+   switch (aInterfaceId) {
+ 
++#ifdef MOZ_NEWTAB
+     case 0: {
+       if (gUniffiCallbackHandler0) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for MozAdsTelemetry"_ns);
+@@ -24196,6 +24583,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+       uniffi_ads_client_fn_init_callback_vtable_mozadstelemetry(&kUniffiVtable0);
+       break;
+     }
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 1: {
+       if (gUniffiCallbackHandler1) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for ContextIdCallback"_ns);
+@@ -24206,6 +24595,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+       uniffi_context_id_fn_init_callback_vtable_contextidcallback(&kUniffiVtable1);
+       break;
+     }
++#endif
+     case 5: {
+       if (gUniffiCallbackHandler5) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler already registered for ContainersCallback"_ns);
+@@ -24329,6 +24719,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+   switch (aInterfaceId) {
+ 
++#ifdef MOZ_NEWTAB
+     case 0: {
+       if (!gUniffiCallbackHandler0) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for MozAdsTelemetry"_ns);
+@@ -24338,6 +24729,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+       gUniffiCallbackHandler0 = nullptr;
+       break;
+     }
++#endif
++#ifdef MOZ_CONTEXTUAL_SERVICES
+     case 1: {
+       if (!gUniffiCallbackHandler1) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for ContextIdCallback"_ns);
+@@ -24347,6 +24740,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+       gUniffiCallbackHandler1 = nullptr;
+       break;
+     }
++#endif
+     case 5: {
+       if (!gUniffiCallbackHandler5) {
+         aError.ThrowUnknownError("[UniFFI] Callback handler not registered for ContainersCallback"_ns);
+diff --git a/toolkit/components/uniffi-js/moz.build b/toolkit/components/uniffi-js/moz.build
+index ac41a04..24fe431 100644
+--- a/toolkit/components/uniffi-js/moz.build
++++ b/toolkit/components/uniffi-js/moz.build
+@@ -35,3 +35,6 @@ EXPORTS.mozilla.uniffi += [
+ MOZ_SRC_FILES += [
+     "js/UniFFI.sys.mjs",
+ ]
++
++if CONFIG["MOZ_SERVICES_SYNC"]:
++    DEFINES["MOZ_SERVICES_SYNC"] = True
 diff --git a/toolkit/components/utils/ClientEnvironment.sys.mjs b/toolkit/components/utils/ClientEnvironment.sys.mjs
 index 67fe7bd..8d09300 100644
 --- a/toolkit/components/utils/ClientEnvironment.sys.mjs
@@ -12949,20 +15548,29 @@ index f815267..115be32 100644
          // handles that case using "@mozilla.org/content/dropped-link-handler;1" service.
          if (
 diff --git a/toolkit/library/rust/gkrust-features.mozbuild b/toolkit/library/rust/gkrust-features.mozbuild
-index 44206cc..1273ef2 100644
+index 44206cc..d98844a 100644
 --- a/toolkit/library/rust/gkrust-features.mozbuild
 +++ b/toolkit/library/rust/gkrust-features.mozbuild
-@@ -98,5 +98,8 @@ if CONFIG["ENABLE_TESTS"]:
+@@ -98,5 +98,17 @@ if CONFIG["ENABLE_TESTS"]:
  # Tell noise it is being built in Gecko.
  gkrust_features += ["noise_xpcom"]
  
 +if CONFIG["MOZ_PDFJS"]:
 +    gkrust_features += ["pdfjs"]
 +
++if CONFIG["MOZ_NEWTAB"]:
++    gkrust_features += ["newtab"]
++
++if CONFIG["MOZ_SERVICES_SYNC"]:
++    gkrust_features += ["services_sync"]
++
++if CONFIG["MOZ_QUICKSUGGEST"]:
++    gkrust_features += ["quicksuggest"]
++
  # This must remain last.
  gkrust_features = ["gkrust-shared/%s" % f for f in gkrust_features]
 diff --git a/toolkit/library/rust/shared/Cargo.toml b/toolkit/library/rust/shared/Cargo.toml
-index 4775061..251d68f 100644
+index 4775061..f691554 100644
 --- a/toolkit/library/rust/shared/Cargo.toml
 +++ b/toolkit/library/rust/shared/Cargo.toml
 @@ -92,7 +92,7 @@ data_storage = { path = "../../../../security/manager/ssl/data_storage" }
@@ -12974,10 +15582,13 @@ index 4775061..251d68f 100644
  qwac-trust-anchors = { path = "../../../../security/manager/ssl/qwac_trust_anchors" }
  trust-anchors = { path = "../../../../security/manager/ssl/trust_anchors" }
  signature_cache = { path = "../../../../security/certverifier/signature_cache" }
-@@ -152,6 +152,7 @@ widget_windows = { path = "../../../../widget/windows/rust" }
+@@ -152,6 +152,10 @@ widget_windows = { path = "../../../../widget/windows/rust" }
  shell_windows = { path = "../../../../browser/components/shell/rust/shell_windows", optional = true }
  
  [features]
++newtab = ["gkrust-uniffi-components/ads"]
++quicksuggest = ["gkrust-uniffi-components/quicksuggest"]
++services_sync = ["gkrust-uniffi-components/sync"]
 +pdfjs = ["dep:pdf-trust-anchors"]
  default = []
  moz_memory = ["mozglue-static/moz_memory"]
