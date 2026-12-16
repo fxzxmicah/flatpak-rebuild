@@ -228,11 +228,108 @@ index 4e2920d..06ecc73 100644
  
      if (!text) {
        urlBar.setHiddenFocus();
+diff --git a/browser/actors/ContextMenuChild.sys.mjs b/browser/actors/ContextMenuChild.sys.mjs
+index c347f4a..2e70c0c 100644
+--- a/browser/actors/ContextMenuChild.sys.mjs
++++ b/browser/actors/ContextMenuChild.sys.mjs
+@@ -167,6 +167,7 @@ export class ContextMenuChild extends JSWindowActorChild {
+         break;
+       }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+       case "ContextMenu:UseRelayMask": {
+         const input = lazy.ContentDOMReference.resolve(
+           message.data.targetIdentifier
+@@ -174,6 +175,7 @@ export class ContextMenuChild extends JSWindowActorChild {
+         input.setUserInput(message.data.emailMask);
+         break;
+       }
++#endif
+ 
+       case "ContextMenu:ReloadImage": {
+         let image = lazy.ContentDOMReference.resolve(
+@@ -1113,12 +1115,15 @@ export class ContextMenuChild extends JSWindowActorChild {
+       context.onEditable = (editFlags & lazy.SpellCheckHelper.EDITABLE) !== 0;
+       context.onPassword = (editFlags & lazy.SpellCheckHelper.PASSWORD) !== 0;
+ 
++#ifdef MOZ_FIREFOX_RELAY
+       context.showRelay =
+         HTMLInputElement.isInstance(context.target) &&
+         !context.target.disabled &&
+         !context.target.readOnly &&
+         (lazy.LoginHelper.isInferredEmailField(context.target) ||
+           lazy.LoginHelper.isInferredUsernameField(context.target));
++#endif
++
+       context.isDesignMode =
+         (editFlags & lazy.SpellCheckHelper.CONTENTEDITABLE) !== 0;
+       context.passwordRevealed =
+diff --git a/browser/actors/ContextMenuParent.sys.mjs b/browser/actors/ContextMenuParent.sys.mjs
+index 25127c7..5f5b83f 100644
+--- a/browser/actors/ContextMenuParent.sys.mjs
++++ b/browser/actors/ContextMenuParent.sys.mjs
+@@ -8,7 +8,10 @@ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   E10SUtils: "resource://gre/modules/E10SUtils.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++#endif
++
+   WebNavigationFrames: "resource://gre/modules/WebNavigationFrames.sys.mjs",
+ });
+ 
+@@ -34,7 +37,9 @@ export class ContextMenuParent extends JSWindowActorParent {
+       win = topBrowser.documentGlobal;
+     }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     message.data.context.showRelay &&= lazy.FirefoxRelay.isEnabled;
++#endif
+ 
+     this.#openContextMenu(message.data, win, browser);
+   }
+@@ -67,6 +72,7 @@ export class ContextMenuParent extends JSWindowActorParent {
+     });
+   }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   async useRelayMask(targetIdentifier, origin) {
+     if (!origin) {
+       return;
+@@ -82,6 +88,7 @@ export class ContextMenuParent extends JSWindowActorParent {
+       });
+     }
+   }
++#endif
+ 
+   reloadImage(targetIdentifier) {
+     this.sendAsyncMessage("ContextMenu:ReloadImage", { targetIdentifier });
+@@ -148,7 +155,7 @@ export class ContextMenuParent extends JSWindowActorParent {
+    * @param {Browser} browser
+    *   The browser the context menu is being opened for.
+    */
+-  #openContextMenu(data, win, browser) {
++#literal   #openContextMenu(data, win, browser) {
+     if (lazy.BrowserHandler.kiosk) {
+       // Don't display context menus in kiosk mode
+       return;
+@@ -199,7 +206,10 @@ export class ContextMenuParent extends JSWindowActorParent {
+       frameBrowsingContext: wgp.browsingContext,
+       selectionInfo: data.selectionInfo,
+       disableSetDesktopBackground: data.disableSetDesktopBackground,
++#ifdef MOZ_FIREFOX_RELAY
+       showRelay: data.showRelay,
++#endif
++
+       loginFillInfo: data.loginFillInfo,
+       userContextId: wgp.browsingContext.originAttributes.userContextId,
+       webExtContextData: data.webExtContextData,
 diff --git a/browser/actors/moz.build b/browser/actors/moz.build
-index 04f4e98..f7d4071 100644
+index 04f4e98..91207ec 100644
 --- a/browser/actors/moz.build
 +++ b/browser/actors/moz.build
-@@ -90,19 +90,14 @@ with Files("WebRTC*.sys.mjs"):
+@@ -90,26 +90,19 @@ with Files("WebRTC*.sys.mjs"):
      BUG_COMPONENT = ("Firefox", "Site Permissions")
  
  FINAL_TARGET_FILES.actors += [
@@ -252,7 +349,21 @@ index 04f4e98..f7d4071 100644
      "BrowserTabChild.sys.mjs",
      "ClickHandlerChild.sys.mjs",
      "ClickHandlerParent.sys.mjs",
-@@ -147,3 +142,12 @@ FINAL_TARGET_FILES.actors += [
+     "ContentSearchChild.sys.mjs",
+     "ContentSearchParent.sys.mjs",
+-    "ContextMenuChild.sys.mjs",
+-    "ContextMenuParent.sys.mjs",
+     "DecoderDoctorChild.sys.mjs",
+     "DecoderDoctorParent.sys.mjs",
+     "DOMFullscreenChild.sys.mjs",
+@@ -144,6 +137,19 @@ FINAL_TARGET_FILES.actors += [
+     "WebRTCParent.sys.mjs",
+ ]
+ 
++FINAL_TARGET_PP_FILES.actors += ["ContextMenuChild.sys.mjs"]
++
++FINAL_TARGET_PP_FILES.actors += ["ContextMenuParent.sys.mjs"]
++
  BROWSER_CHROME_MANIFESTS += [
      "test/browser/browser.toml",
  ]
@@ -266,7 +377,7 @@ index 04f4e98..f7d4071 100644
 +
 +FINAL_TARGET_PP_FILES.actors += ["AboutReaderParent.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index aa07213..248294a 100644
+index aa07213..7faf867 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
 @@ -41,9 +41,12 @@ pref("extensions.getAddons.get.url", "https://services.addons.mozilla.org/api/v4
@@ -358,7 +469,27 @@ index aa07213..248294a 100644
  // Smart Window: Exa search endpoint, used by the search_the_web agentic flow (bug 2037948)
  pref("browser.smartwindow.searchQuery.endpointURL", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1/search");
  pref("browser.smartwindow.searchQuery.apiKey", "");
-@@ -3169,7 +3175,9 @@ pref("app.normandy.onsync_skew_sec", 600);
+@@ -2832,7 +2838,9 @@ pref("browser.contentblocking.report.vpn_regions", "as,at,au,bd,be,bg,br,ca,ch,c
+ pref("browser.promo.pin.enabled", true);
+ 
+ // Default to enabling Relay promos to be shown where allowed.
++#ifdef MOZ_FIREFOX_RELAY
+ pref("browser.promo.relay.enabled", true);
++#endif
+ 
+ pref("browser.contentblocking.report.hide_vpn_banner", false);
+ pref("browser.contentblocking.report.vpn_sub_id", "sub_HrfCZF7VPHzZkA");
+@@ -3037,7 +3045,9 @@ pref("browser.migrate.preferences-entrypoint.enabled", true);
+ // "offered"        - we have offered feature to user and they have not yet made a decision.
+ // "enabled"        - user opted in to the feature.
+ // "disabled"       - user opted out of the feature.
++#ifdef MOZ_FIREFOX_RELAY
+ pref("signon.firefoxRelay.feature", "available");
++#endif
+ pref("signon.management.page.breach-alerts.enabled", true);
+ pref("signon.management.page.vulnerable-passwords.enabled", true);
+ pref("signon.management.page.sort", "name");
+@@ -3169,7 +3179,9 @@ pref("app.normandy.onsync_skew_sec", 600);
  #endif
  
  // Enable personalized extension recommendations
@@ -368,19 +499,17 @@ index aa07213..248294a 100644
  
  pref("browser.engagement.recent_visited_origins.expiry", 86400); // 24 * 60 * 60 (24 hours in seconds)
  pref("browser.engagement.downloads-button.has-used", false);
-@@ -3941,3 +3949,50 @@ pref("distribution.mozillaonline.ignore", true);
+@@ -3941,3 +3953,48 @@ pref("distribution.mozillaonline.ignore", true);
  #ifdef XP_MACOSX
    pref("browser.macAppMenu.setAsDefaultShown", false);
  #endif
 +
 +// Password storage and its UI remain disabled, including direct login-service writes.
-+pref("browser.promo.relay.enabled", false, locked);
 +pref("signon.storeSignons", false, locked);
 +pref("signon.rememberSignons", false, locked);
 +pref("signon.autofillForms", false, locked);
 +pref("signon.generation.enabled", false, locked);
 +pref("signon.generation.available", false, locked);
-+pref("signon.firefoxRelay.feature", "disabled", locked);
 +pref("browser.contextual-password-manager.enabled", false, locked);
 +pref("pref.privacy.disable_button.view_passwords", true, locked);
 +
@@ -438,7 +567,7 @@ index 9ce7aa0..27267b0 100644
    let contributeDescReferrals = document.getElementById(
      "contributeDescReferrals"
 diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
-index f4d86bd..b4750ce 100644
+index f4d86bd..6b9d813 100644
 --- a/browser/base/content/appmenu-viewcache.inc.xhtml
 +++ b/browser/base/content/appmenu-viewcache.inc.xhtml
 @@ -21,9 +21,11 @@
@@ -509,7 +638,23 @@ index f4d86bd..b4750ce 100644
    </panelview>
  
    <panelview id="PanelUI-profiler"
-@@ -1039,6 +1050,7 @@
+@@ -780,6 +791,7 @@
+             </vbox>
+           </hbox>
+         </toolbarbutton>
++#ifdef MOZ_FIREFOX_RELAY
+         <toolbarbutton id="PanelUI-fxa-menu-relay-button" class="fxa-cta-button subviewbutton subviewbutton-iconic">
+           <hbox align="center">
+             <image class="PanelUI-fxa-menu-relay-button ctaMenuLogo" role="presentation" />
+@@ -789,6 +801,7 @@
+             </vbox>
+           </hbox>
+         </toolbarbutton>
++#endif
+         <toolbarbutton id="PanelUI-fxa-menu-vpn-button" class="fxa-cta-button subviewbutton subviewbutton-iconic">
+           <hbox align="center">
+             <image class="PanelUI-fxa-menu-vpn-button ctaMenuLogo" role="presentation" />
+@@ -1039,6 +1052,7 @@
  #include ../../components/remotecontrol/content/remoteControlPanel.inc.xhtml
  #endif
  
@@ -517,7 +662,7 @@ index f4d86bd..b4750ce 100644
    <panelview id="content-analysis-panel" class="PanelUI-subView" role="document" mainview-with-header="true">
      <vbox id="content-analysis-panel-container" role="alertdialog" aria-labelledby="content-analysis-header">
        <hbox class="panel-header">
-@@ -1053,6 +1065,8 @@
+@@ -1053,6 +1067,8 @@
      </vbox>
    </panelview>
  
@@ -526,7 +671,7 @@ index f4d86bd..b4750ce 100644
    <panelview id="PanelUI-ipprotection"
               class="PanelUI-subView"
               mainview-with-header="true"
-@@ -1095,6 +1109,8 @@
+@@ -1095,6 +1111,8 @@
      <vbox id="PanelUI-ipprotection-locations-content" class="panel-subview-body"/>
    </panelview>
  
@@ -535,7 +680,7 @@ index f4d86bd..b4750ce 100644
    <panelview id="ai-window-toggle-view" class="PanelUI-subView">
      <vbox class="panel-subview-body">
        <toolbarbutton id="ai-window-switch-classic"
-@@ -1131,6 +1147,7 @@
+@@ -1131,6 +1149,7 @@
      </vbox>
    </panelview>
  
@@ -692,7 +837,7 @@ index d380089..b193f1c 100644
    _shouldShowQuarantinedNotification() {
      const { currentURI, selectedTab } = window.gBrowser;
 diff --git a/browser/base/content/browser-context.inc.xhtml b/browser/base/content/browser-context.inc.xhtml
-index e4c9273..7442c0b 100644
+index e4c9273..c4b0174 100644
 --- a/browser/base/content/browser-context.inc.xhtml
 +++ b/browser/base/content/browser-context.inc.xhtml
 @@ -253,9 +253,11 @@
@@ -707,7 +852,20 @@ index e4c9273..7442c0b 100644
        <menuitem id="context-viewimageinfo"
                  hidden="true"
                  data-l10n-id="main-context-menu-image-info"
-@@ -328,10 +330,12 @@
+@@ -287,10 +289,12 @@
+                 data-l10n-id="main-context-menu-suggest-strong-password"
+                 hidden="true"
+                 />
++#ifdef MOZ_FIREFOX_RELAY
+       <menuitem id="use-relay-mask"
+                 data-l10n-id="main-context-menu-use-relay-mask"
+                 hidden="true"
+                 />
++#endif
+       <menuitem id="manage-saved-logins"
+                 data-l10n-id="main-context-menu-manage-passwords"
+                 hidden="true"
+@@ -328,10 +332,12 @@
                  data-l10n-id="text-action-select-all"
                  command="cmd_selectAll"
                  intended-duplicate-accesskey="spell-add-dictionaries-main"/>
@@ -720,7 +878,7 @@ index e4c9273..7442c0b 100644
        <menuitem id="context-reveal-password"
                  type="checkbox"
                  data-l10n-id="main-context-menu-reveal-password"/>
-@@ -351,6 +355,7 @@
+@@ -351,6 +357,7 @@
                  />
        <menuseparator id="context-sep-highlights"/>
  
@@ -728,7 +886,7 @@ index e4c9273..7442c0b 100644
        <menuitem id="context-pdfjs-undo"
                  data-l10n-id="text-action-undo"/>
        <menuitem id="context-pdfjs-redo"
-@@ -381,6 +386,7 @@
+@@ -381,6 +388,7 @@
                  data-l10n-id="main-context-menu-pdfjs-save-page"/>
        <menuseparator id="context-sep-pdfjs-save-page"/>
  
@@ -737,10 +895,23 @@ index e4c9273..7442c0b 100644
                  data-l10n-id="main-context-menu-take-screenshot"/>
        <menuitem id="context-use-mini-window"
 diff --git a/browser/base/content/browser-context.js b/browser/base/content/browser-context.js
-index 66ccc43..773db94 100644
+index 66ccc43..0cc7cc6 100644
 --- a/browser/base/content/browser-context.js
 +++ b/browser/base/content/browser-context.js
-@@ -283,7 +283,7 @@ document.addEventListener(
+@@ -174,9 +174,12 @@ document.addEventListener(
+         case "fill-login-generated-password":
+           gContextMenu.useGeneratedPassword();
+           break;
++#ifdef MOZ_FIREFOX_RELAY
+         case "use-relay-mask":
+           gContextMenu.useRelayMask();
+           break;
++#endif
++
+         case "manage-saved-logins":
+           gContextMenu.openPasswordManager();
+           break;
+@@ -283,7 +286,7 @@ document.addEventListener(
            gContextMenu.removeAllTextFragments();
            break;
        }
@@ -749,7 +920,7 @@ index 66ccc43..773db94 100644
          gContextMenu.pdfjsContextMenu.cmd(event.target.id);
        }
      });
-@@ -346,7 +346,7 @@ document.addEventListener(
+@@ -346,7 +349,7 @@ document.addEventListener(
          updateEditUIVisibility();
        }
        // Reset Send Tab exposure tracking when context menu closes
@@ -1249,6 +1420,69 @@ index ea6e0a6..de2d0f4 100644
        },
      };
  
+diff --git a/browser/base/content/browser-sync.js b/browser/base/content/browser-sync.js
+index b850813..635f69b 100644
+--- a/browser/base/content/browser-sync.js
++++ b/browser/base/content/browser-sync.js
+@@ -52,8 +52,12 @@ const FXA_CTA_UTM_PARAMS = {
+ // locale, and hardcoding one would send non-English users to English pages.
+ const MONITOR_NEW_USER_URL = "https://monitor.mozilla.org/";
+ const MONITOR_EXISTING_USER_URL = "https://monitor.mozilla.org/user/dashboard/";
++#ifdef MOZ_FIREFOX_RELAY
+ const RELAY_NEW_USER_URL = "https://relay.firefox.com/";
++#endif
++#ifdef MOZ_FIREFOX_RELAY
+ const RELAY_EXISTING_USER_URL = "https://relay.firefox.com/accounts/profile/";
++#endif
+ const VPN_NEW_USER_URL = "https://www.mozilla.org/products/vpn/";
+ const VPN_EXISTING_USER_URL = "https://www.mozilla.org/products/vpn/download/";
+ 
+@@ -1985,9 +1989,12 @@ var gSync = {
+       case "PanelUI-fxa-menu-monitor-button":
+         this.openMonitorLink(button);
+         break;
++#ifdef MOZ_FIREFOX_RELAY
+       case "PanelUI-fxa-menu-relay-button":
+         this.openRelayLink(button);
+         break;
++#endif
++
+       case "PanelUI-fxa-menu-vpn-button":
+         this.openVPNLink(button);
+         break;
+@@ -4036,6 +4043,7 @@ var gSync = {
+       descriptionId: "appmenuitem-monitor-description2",
+     });
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     // Relay checks
+     let relayPanelEl = PanelMultiView.getViewNode(
+       document,
+@@ -4057,6 +4065,8 @@ var gSync = {
+       descriptionId: "appmenuitem-relay-description2",
+     });
+ 
++
++#endif
+     // VPN checks
+     let VpnPanelEl = PanelMultiView.getViewNode(
+       document,
+@@ -4126,6 +4136,7 @@ var gSync = {
+     );
+   },
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   openRelayLink(sourceElement) {
+     this.emitFxaToolbarTelemetry("relay_cta", sourceElement);
+     this.openCtaLink(
+@@ -4134,6 +4145,7 @@ var gSync = {
+       this._ctaURL(RELAY_EXISTING_USER_URL, "existing-user-global")
+     );
+   },
++#endif
+ 
+   openVPNLink(sourceElement) {
+     this.emitFxaToolbarTelemetry("vpn_cta", sourceElement);
 diff --git a/browser/base/content/browser-trustPanel.js b/browser/base/content/browser-trustPanel.js
 index 41725be..09c33c8 100644
 --- a/browser/base/content/browser-trustPanel.js
@@ -1465,7 +1699,7 @@ index 439c7dc..f9b273f 100644
      }
    },
 diff --git a/browser/base/content/browser.xhtml b/browser/base/content/browser.xhtml
-index e5ea873..c3144cc 100644
+index e5ea873..66a956b 100644
 --- a/browser/base/content/browser.xhtml
 +++ b/browser/base/content/browser.xhtml
 @@ -47,7 +47,9 @@
@@ -1478,6 +1712,16 @@ index e5ea873..c3144cc 100644
    <link rel="stylesheet" href="chrome://browser/skin/places/tree-icons.css" />
    <link rel="stylesheet" href="chrome://browser/skin/places/editBookmark.css" />
    <link
+@@ -65,7 +67,9 @@
+   <link rel="localization" href="browser/browser.ftl"/>
+   <link rel="localization" href="browser/browserContext.ftl"/>
+   <link rel="localization" href="browser/browserSets.ftl"/>
++#ifdef MOZ_FIREFOX_RELAY
+   <link rel="localization" href="browser/firefoxRelay.ftl"/>
++#endif
+   <link rel="localization" href="browser/firefoxView.ftl"/>
+   <link rel="localization" href="browser/genai.ftl"/>
+   <link rel="localization" href="browser/identityCredentialNotification.ftl" />
 diff --git a/browser/base/content/main-popupset.js b/browser/base/content/main-popupset.js
 index 3df9dea..ea3ac2c 100644
 --- a/browser/base/content/main-popupset.js
@@ -1842,7 +2086,7 @@ index a24b4da..a14365b 100644
          default:
            throw new Error(`Missing case for #${element.id}`);
 diff --git a/browser/base/content/nsContextMenu.sys.mjs b/browser/base/content/nsContextMenu.sys.mjs
-index 243667f..3c7e7ee 100644
+index 243667f..6e59481 100644
 --- a/browser/base/content/nsContextMenu.sys.mjs
 +++ b/browser/base/content/nsContextMenu.sys.mjs
 @@ -41,7 +41,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -1855,6 +2099,33 @@ index 243667f..3c7e7ee 100644
  
  ChromeUtils.defineLazyGetter(lazy, "ReferrerInfo", () =>
    Components.Constructor(
+@@ -122,7 +124,7 @@ export class nsContextMenu {
+    *
+    * @type {Promise<{sourceLanguage: string, targetLanguage: string}>}
+    */
+-  #translationsLangPairPromise;
++#literal   #translationsLangPairPromise;
+ 
+   /**
+    * Cancels the login lookup for this menu once the menu is gone, so that a
+@@ -131,7 +133,7 @@ export class nsContextMenu {
+    *
+    * @type {?AbortController}
+    */
+-  #passwordItemsAbortController = null;
++#literal   #passwordItemsAbortController = null;
+ 
+   /**
+    * Settles once the asynchronous part of the password manager items has been
+@@ -139,7 +141,7 @@ export class nsContextMenu {
+    *
+    * @type {Promise<void>}
+    */
+-  #passwordItemsReady = Promise.resolve();
++#literal   #passwordItemsReady = Promise.resolve();
+ 
+   constructor(aXulMenu, aIsShift) {
+     this.window = aXulMenu.documentGlobal;
 @@ -355,7 +357,9 @@ export class nsContextMenu {
      this.hasTextFragments = context.hasTextFragments;
      this.textFragmentURL = null;
@@ -1933,15 +2204,38 @@ index 243667f..3c7e7ee 100644
          return;
        }
        showManage = true;
-@@ -1271,6 +1281,7 @@ export class nsContextMenu {
+@@ -1270,13 +1280,18 @@ export class nsContextMenu {
+       );
      } finally {
        const documentURI = this.contentData?.documentURIObject;
++#ifdef MOZ_FIREFOX_RELAY
        const showRelay =
 +        lazy.LoginHelper.storageEnabled &&
          this.contentData?.context.showRelay &&
          lazy.LoginHelper.getLoginOrigin(documentURI?.spec);
++#endif
  
-@@ -1334,7 +1345,8 @@ export class nsContextMenu {
+       this.showItem("fill-login", showUseSavedLogin);
+       this.showItem("fill-login-generated-password", showGenerate);
++#ifdef MOZ_FIREFOX_RELAY
+       this.showItem("use-relay-mask", showRelay);
++#endif
+       this.showItem("manage-saved-logins", showManage);
+       this.setItemAttr(
+         "fill-login-generated-password",
+@@ -1286,7 +1301,10 @@ export class nsContextMenu {
+       this.setItemAttr(
+         "passwordmgr-items-separator",
+         "ensureHidden",
+-        showUseSavedLogin || showGenerate || showManage || showRelay
++        showUseSavedLogin || showGenerate || showManage
++#ifdef MOZ_FIREFOX_RELAY
++          || showRelay
++#endif
+           ? null
+           : true
+       );
+@@ -1334,7 +1352,8 @@ export class nsContextMenu {
    }
  
    initSyncItems() {
@@ -1951,7 +2245,39 @@ index 243667f..3c7e7ee 100644
    }
  
    initViewSourceItems() {
-@@ -2801,7 +2813,8 @@ export class nsContextMenu {
+@@ -1457,11 +1476,13 @@ export class nsContextMenu {
+     });
+   }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   useRelayMask() {
+     const documentURI = this.contentData?.documentURIObject;
+     const aOrigin = lazy.LoginHelper.getLoginOrigin(documentURI?.spec);
+     this.actor.useRelayMask(this.targetIdentifier, aOrigin);
+   }
++#endif
+ 
+   useGeneratedPassword() {
+     lazy.LoginManagerContextMenu.useGeneratedPassword(this.targetIdentifier);
+@@ -2498,7 +2519,7 @@ export class nsContextMenu {
+    *
+    * @returns {boolean}
+    */
+-  #canStripParams(uri = this.linkURI) {
++#literal   #canStripParams(uri = this.linkURI) {
+     if (!uri) {
+       return false;
+     }
+@@ -2766,7 +2787,7 @@ export class nsContextMenu {
+    *
+    * @returns {string} The text to translate.
+    */
+-  #getTextToTranslate() {
++#literal   #getTextToTranslate() {
+     if (this.isTextSelected) {
+       // If there is an active selection, we will always offer to translate.
+       return this.selectionInfo.fullText.trim();
+@@ -2801,7 +2822,8 @@ export class nsContextMenu {
      const translateSelectionItem = this.document.getElementById(
        "context-translate-selection"
      );
@@ -1961,6 +2287,15 @@ index 243667f..3c7e7ee 100644
      const selectTranslationsEnabled = Services.prefs.getBoolPref(
        "browser.translations.select.enable"
      );
+@@ -2917,7 +2939,7 @@ export class nsContextMenu {
+     }
+   }
+ 
+-  #updateSearchMenuitem({
++#literal   #updateSearchMenuitem({
+     menuitem,
+     isContextRelevant,
+     searchTerms,
 diff --git a/browser/base/content/pageinfo/security.js b/browser/base/content/pageinfo/security.js
 index 2f7a775..050f6a8 100644
 --- a/browser/base/content/pageinfo/security.js
@@ -1974,6 +2309,46 @@ index 2f7a775..050f6a8 100644
  
    let info = security.securityInfo;
    if (
+diff --git a/browser/base/content/popup-notifications.inc.xhtml b/browser/base/content/popup-notifications.inc.xhtml
+index a5cbcac..c11ff71 100644
+--- a/browser/base/content/popup-notifications.inc.xhtml
++++ b/browser/base/content/popup-notifications.inc.xhtml
+@@ -259,6 +259,7 @@
+       </popupnotificationcontent>
+     </popupnotification>
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     <popupnotification id="relay-integration-offer-notification" hidden="true">
+       <popupnotificationcontent orient="vertical">
+         <html:div>
+@@ -274,7 +275,9 @@
+         </html:div>
+       </popupnotificationcontent>
+     </popupnotification>
++#endif
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     <popupnotification id="fxa-and-relay-integration-offer-with-domain-and-value-prop-notification" hidden="true">
+       <popupnotificationcontent orient="vertical">
+         <html:div>
+@@ -286,7 +289,9 @@
+         </html:div>
+       </popupnotificationcontent>
+     </popupnotification>
++#endif
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     <popupnotification id="relay-integration-reuse-masks-notification" hidden="true">
+       <popupnotificationcontent orient="vertical">
+         <html:div>
+@@ -295,6 +300,7 @@
+         </html:div>
+       </popupnotificationcontent>
+     </popupnotification>
++#endif
+ 
+     <template id="firefox-relay-header-with-domain-and-value-prop">
+       <html:div class="relay-integration-header-variation">
 diff --git a/browser/base/content/sanitizeDialog.js b/browser/base/content/sanitizeDialog.js
 index cedb02e..ddc5c8a 100644
 --- a/browser/base/content/sanitizeDialog.js
@@ -1987,6 +2362,131 @@ index cedb02e..ddc5c8a 100644
        for (let checkbox of document.querySelectorAll(
          "#browsingHistoryAndDownloads"
        )) {
+diff --git a/browser/base/content/test/browser-sync/browser_fxa_cta_links.js b/browser/base/content/test/browser-sync/browser_fxa_cta_links.js
+index 6158b06..1a59fc9 100644
+--- a/browser/base/content/test/browser-sync/browser_fxa_cta_links.js
++++ b/browser/base/content/test/browser-sync/browser_fxa_cta_links.js
+@@ -26,13 +26,17 @@ const PRODUCTS = [
+     newUserURL: `https://monitor.mozilla.org/?${NEW_USER}`,
+     existingUserURL: `https://monitor.mozilla.org/user/dashboard/?${EXISTING_USER}`,
+   },
+-  {
+-    name: "relay",
+-    method: "openRelayLink",
+-    clientId: FX_RELAY_OAUTH_CLIENT_ID,
+-    newUserURL: `https://relay.firefox.com/?${NEW_USER}`,
+-    existingUserURL: `https://relay.firefox.com/accounts/profile/?${EXISTING_USER}`,
+-  },
++  ...(AppConstants.MOZ_FIREFOX_RELAY
++    ? [
++        {
++          name: "relay",
++          method: "openRelayLink",
++          clientId: FX_RELAY_OAUTH_CLIENT_ID,
++          newUserURL: `https://relay.firefox.com/?${NEW_USER}`,
++          existingUserURL: `https://relay.firefox.com/accounts/profile/?${EXISTING_USER}`,
++        },
++      ]
++    : []),
+   {
+     name: "vpn",
+     method: "openVPNLink",
+diff --git a/browser/base/content/test/browser-sync/browser_sync.js b/browser/base/content/test/browser-sync/browser_sync.js
+index 8a0e43e..43cda1c 100644
+--- a/browser/base/content/test/browser-sync/browser_sync.js
++++ b/browser/base/content/test/browser-sync/browser_sync.js
+@@ -1456,7 +1456,9 @@ add_task(async function test_experiment_ui_state_unconfigured() {
+     enabledItems: [
+       "PanelUI-fxa-cta-menu",
+       "PanelUI-fxa-menu-monitor-button",
+-      "PanelUI-fxa-menu-relay-button",
++      ...(AppConstants.MOZ_FIREFOX_RELAY
++        ? ["PanelUI-fxa-menu-relay-button"]
++        : []),
+       "PanelUI-fxa-menu-vpn-button",
+     ],
+     disabledItems: [],
+@@ -1518,7 +1520,9 @@ add_task(async function test_experiment_ui_state_signedin() {
+       "PanelUI-fxa-menu-account-signout-button",
+       "PanelUI-fxa-cta-menu",
+       "PanelUI-fxa-menu-monitor-button",
+-      "PanelUI-fxa-menu-relay-button",
++      ...(AppConstants.MOZ_FIREFOX_RELAY
++        ? ["PanelUI-fxa-menu-relay-button"]
++        : []),
+       "PanelUI-fxa-menu-vpn-button",
+     ],
+     disabledItems: [],
+@@ -1582,7 +1586,7 @@ add_task(async function test_new_sync_setup_ui() {
+ // When a privacy tool is already in use by the account, it stays under the
+ // "Privacy tools" header (there is no longer a separate "My services" section)
+ // but shows an action-oriented title and no description.
+-add_task(async function test_ui_privacy_tools_in_use_signedin() {
++add_task({ skip_if: () => !AppConstants.MOZ_FIREFOX_RELAY }, async function test_ui_privacy_tools_in_use_signedin() {
+   await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
+ 
+   Services.prefs.setBoolPref(
+@@ -1640,14 +1644,18 @@ add_task(async function test_ui_privacy_tools_in_use_signedin() {
+       "PanelUI-fxa-menu-account-signout-button",
+       "PanelUI-fxa-cta-menu",
+       "PanelUI-fxa-menu-monitor-button",
+-      "PanelUI-fxa-menu-relay-button",
++      ...(AppConstants.MOZ_FIREFOX_RELAY
++        ? ["PanelUI-fxa-menu-relay-button"]
++        : []),
+       "PanelUI-fxa-menu-vpn-button",
+     ],
+     disabledItems: [],
+     hiddenItems: [],
+     visibleItems: [
+       // The in-use tool stays visible under "Privacy tools".
+-      "PanelUI-fxa-menu-relay-button",
++      ...(AppConstants.MOZ_FIREFOX_RELAY
++        ? ["PanelUI-fxa-menu-relay-button"]
++        : []),
+     ],
+   });
+ 
+@@ -1750,14 +1758,18 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
+     enabledItems: [
+       "PanelUI-fxa-cta-menu",
+       "PanelUI-fxa-menu-monitor-button",
+-      "PanelUI-fxa-menu-relay-button",
++      ...(AppConstants.MOZ_FIREFOX_RELAY
++        ? ["PanelUI-fxa-menu-relay-button"]
++        : []),
+       "PanelUI-fxa-menu-vpn-button",
+     ],
+     disabledItems: [],
+     hiddenItems: [],
+     visibleItems: [
+       "PanelUI-fxa-menu-monitor-button",
+-      "PanelUI-fxa-menu-relay-button",
++      ...(AppConstants.MOZ_FIREFOX_RELAY
++        ? ["PanelUI-fxa-menu-relay-button"]
++        : []),
+       "PanelUI-fxa-menu-vpn-button",
+     ],
+   });
+@@ -1767,10 +1779,14 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
+       buttonId: "PanelUI-fxa-menu-monitor-button",
+       titleId: "appmenuitem-monitor-title-signed-in",
+     },
+-    {
+-      buttonId: "PanelUI-fxa-menu-relay-button",
+-      titleId: "appmenuitem-relay-title-signed-in",
+-    },
++    ...(AppConstants.MOZ_FIREFOX_RELAY
++      ? [
++          {
++            buttonId: "PanelUI-fxa-menu-relay-button",
++            titleId: "appmenuitem-relay-title-signed-in",
++          },
++        ]
++      : []),
+     {
+       buttonId: "PanelUI-fxa-menu-vpn-button",
+       titleId: "appmenuitem-vpn-title-signed-in1",
 diff --git a/browser/base/content/utilityOverlay.js b/browser/base/content/utilityOverlay.js
 index 3b8782f..1baacc8 100644
 --- a/browser/base/content/utilityOverlay.js
@@ -2037,10 +2537,20 @@ index 3b8782f..1baacc8 100644
  
    let supportMenu = Services.policies.getSupportMenu();
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
-index 1583e51..151203b 100644
+index 1583e51..e860331 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
-@@ -33,10 +33,10 @@ browser.jar:
+@@ -18,7 +18,9 @@ browser.jar:
+         content/browser/logos/lockwise.svg            (content/logos/lockwise.svg)
+         content/browser/logos/monitor.svg             (content/logos/monitor.svg)
+         content/browser/logos/passkey.svg             (content/logos/passkey.svg)
++#ifdef MOZ_FIREFOX_RELAY
+         content/browser/logos/relay.svg               (content/logos/relay.svg)
++#endif
+         content/browser/logos/relay-monochrome.svg               (content/logos/relay-monochrome.svg)
+         content/browser/logos/send.svg                (content/logos/send.svg)
+         content/browser/logos/share-firefox.svg       (content/logos/share-firefox.svg)
+@@ -33,13 +35,13 @@ browser.jar:
          content/browser/aboutTabCrashed.js            (content/aboutTabCrashed.js)
          content/browser/aboutTabCrashed.xhtml         (content/aboutTabCrashed.xhtml)
          content/browser/blanktab.html                 (content/blanktab.html)
@@ -2052,8 +2562,12 @@ index 1583e51..151203b 100644
 +*       content/browser/browser-addons.js             (content/browser-addons.js)
          content/browser/browser-captivePortal.js      (content/browser-captivePortal.js)
          content/browser/browser-commands.js           (content/browser-commands.js)
-         content/browser/browser-context.js            (content/browser-context.js)
-@@ -49,17 +49,19 @@ browser.jar:
+-        content/browser/browser-context.js            (content/browser-context.js)
++*       content/browser/browser-context.js            (content/browser-context.js)
+         content/browser/browser-customization.js      (content/browser-customization.js)
+         content/browser/browser-data-submission-info-bar.js (content/browser-data-submission-info-bar.js)
+ #ifndef MOZILLA_OFFICIAL
+@@ -49,17 +51,19 @@ browser.jar:
          content/browser/browser-gestureSupport.js           (content/browser-gestureSupport.js)
          content/browser/browser-init.js                     (content/browser-init.js)
          content/browser/browser-main.js                     (content/browser-main.js)
@@ -2069,13 +2583,14 @@ index 1583e51..151203b 100644
          content/browser/browser-siteIdentity.js             (content/browser-siteIdentity.js)
          content/browser/browser-sitePermissionPanel.js      (content/browser-sitePermissionPanel.js)
          content/browser/browser-siteProtections.js          (content/browser-siteProtections.js)
+-        content/browser/browser-sync.js                     (content/browser-sync.js)
 +#ifdef MOZ_FXA
-         content/browser/browser-sync.js                     (content/browser-sync.js)
++*       content/browser/browser-sync.js                     (content/browser-sync.js)
 +#endif
          content/browser/browser-customtitlebar.js           (content/browser-customtitlebar.js)
          content/browser/browser-toolbarKeyNav.js            (content/browser-toolbarKeyNav.js)
          content/browser/browser-thumbnails.js               (content/browser-thumbnails.js)
-@@ -81,12 +83,12 @@ browser.jar:
+@@ -81,12 +85,12 @@ browser.jar:
          content/browser/safeMode.xhtml                      (content/safeMode.xhtml)
          content/browser/sanitize_v2.xhtml                   (content/sanitize_v2.xhtml)
          content/browser/sanitizeDialog.js                   (content/sanitizeDialog.js)
@@ -2091,7 +2606,7 @@ index 1583e51..151203b 100644
          content/browser/contentTheme.js                     (content/contentTheme.js)
  #ifdef XP_MACOSX
  *       content/browser/hiddenWindowMac.xhtml         (content/hiddenWindowMac.xhtml)
-@@ -99,8 +101,10 @@ browser.jar:
+@@ -99,8 +103,10 @@ browser.jar:
  % override chrome://global/content/license.html chrome://browser/content/license.html
          content/browser/blockedSite.xhtml               (content/blockedSite.xhtml)
          content/browser/blockedSite.js                  (content/blockedSite.js)
@@ -3318,11 +3833,33 @@ index fc021e4..428ba2c 100644
    content/browser/asrouter/assets/windows-guidance-static.svg            (content/assets/windows-guidance-static.svg)
    content/browser/asrouter/assets/hnt-center-animated-no-loop.svg        (content/assets/hnt-center-animated-no-loop.svg)
 +#endif
+diff --git a/browser/components/asrouter/modules/ASRouter.sys.mjs b/browser/components/asrouter/modules/ASRouter.sys.mjs
+index 54ef631..c6dc3ff 100644
+--- a/browser/components/asrouter/modules/ASRouter.sys.mjs
++++ b/browser/components/asrouter/modules/ASRouter.sys.mjs
+@@ -2513,7 +2513,10 @@ export class _ASRouter {
+     const PromoInfo = {
+       VPN: { enabledPref: "browser.vpn_promo.enabled" },
+       PIN: { enabledPref: "browser.promo.pin.enabled" },
++#ifdef MOZ_FIREFOX_RELAY
+       RELAY: { enabledPref: "browser.promo.relay.enabled" },
++#endif
++
+     };
+     await this.loadMessagesFromAllProviders();
+ 
 diff --git a/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs b/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
-index fcae9ae..c6c8ecd 100644
+index fcae9ae..3b47069 100644
 --- a/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
 +++ b/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
-@@ -49,6 +49,13 @@ const { FirefoxRelay, RELAY_PROFILE_CACHE_INTERVAL } =
+@@ -44,11 +44,20 @@ const { PlacesUtils } = ChromeUtils.importESModule(
+ );
+ 
+ // eslint-disable-next-line mozilla/use-static-import
++#ifdef MOZ_FIREFOX_RELAY
+ const { FirefoxRelay, RELAY_PROFILE_CACHE_INTERVAL } =
+   ChromeUtils.importESModule("resource://gre/modules/FirefoxRelay.sys.mjs");
++#endif
  
  const lazy = {};
  
@@ -3336,7 +3873,7 @@ index fcae9ae..c6c8ecd 100644
  const PUSH_SERVICE_SYS_MJS = "moz-src:///dom/push/PushService.sys.mjs";
  const WEB_PUSH_SUBSCRIPTION_COUNT_PREF =
    "messaging-system.activeWebPushSubscriptionCount";
-@@ -64,9 +71,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -64,9 +73,15 @@ ChromeUtils.defineESModuleGetters(lazy, {
    AboutNewTab: "resource:///modules/AboutNewTab.sys.mjs",
    AppProvidedConfigEngine:
      "moz-src:///toolkit/components/search/ConfigSearchEngine.sys.mjs",
@@ -3352,7 +3889,7 @@ index fcae9ae..c6c8ecd 100644
    AttributionCode:
      "moz-src:///browser/components/attribution/AttributionCode.sys.mjs",
    AutoTabGroupingSuggestions:
-@@ -80,8 +93,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -80,8 +95,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
      "moz-src:///browser/components/customizableui/CustomizableUI.sys.mjs",
    ExperimentAPI: "resource://nimbus/ExperimentAPI.sys.mjs",
    ExtensionUtils: "resource://gre/modules/ExtensionUtils.sys.mjs",
@@ -3364,7 +3901,7 @@ index fcae9ae..c6c8ecd 100644
    FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
    HomePage: "resource:///modules/HomePage.sys.mjs",
    PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
-@@ -390,7 +406,7 @@ function CheckBrowserNeedsUpdate(
+@@ -390,7 +408,7 @@ function CheckBrowserNeedsUpdate(
        );
        let result = await check.result;
        if (!result.succeeded) {
@@ -3373,7 +3910,24 @@ index fcae9ae..c6c8ecd 100644
            "CheckBrowserNeedsUpdate failed :>> ",
            result.request
          );
-@@ -722,6 +738,7 @@ function parseAboutPageURL(url) {
+@@ -561,6 +579,7 @@ export const QueryCache = {
+         },
+       }
+     ),
++#ifdef MOZ_FIREFOX_RELAY
+     relayProfileInfo: new CachedTargetingGetter(
+       "getRelayProfileInfo",
+       null,
+@@ -571,6 +590,8 @@ export const QueryCache = {
+         },
+       }
+     ),
++#endif
++
+     crashData: new CachedTargetingGetter(
+       "getCrashData",
+       null,
+@@ -722,6 +743,7 @@ function parseAboutPageURL(url) {
   * @returns {Promise<number>} The number of matched records.
   * @see FormAutofillParent._getRecords
   */
@@ -3381,16 +3935,15 @@ index fcae9ae..c6c8ecd 100644
  async function getAutofillRecords(data) {
    let actor;
    try {
-@@ -739,6 +756,8 @@ async function getAutofillRecords(data) {
+@@ -739,6 +761,7 @@ async function getAutofillRecords(data) {
    let records = await actor?.getRecords(data);
    return records?.length ?? 0;
  }
 +#endif
-+
  
  // Attribution data can be encoded multiple times so we need this function to
  // get a cleartext value.
-@@ -845,12 +864,13 @@ const TargetingGetters = {
+@@ -845,12 +868,13 @@ const TargetingGetters = {
      return Services.prefs.prefHasUserValue(FXA_USERNAME_PREF);
    },
    get isFxAEnabled() {
@@ -3406,7 +3959,7 @@ index fcae9ae..c6c8ecd 100644
        }
        if (Services.prefs.getStringPref(FXA_USERNAME_PREF, "")) {
          resolve(true);
-@@ -862,7 +882,7 @@ const TargetingGetters = {
+@@ -862,7 +886,7 @@ const TargetingGetters = {
      });
    },
    get isFxASignedInMozilla() {
@@ -3415,7 +3968,7 @@ index fcae9ae..c6c8ecd 100644
        return Promise.resolve(false);
      }
      return lazy.fxAccounts.getSignedInUser().then(
-@@ -1011,12 +1031,15 @@ const TargetingGetters = {
+@@ -1011,12 +1035,15 @@ const TargetingGetters = {
          : {}
      );
    },
@@ -3431,7 +3984,36 @@ index fcae9ae..c6c8ecd 100644
    get totalBookmarksCount() {
      return QueryCache.queries.TotalBookmarksCount.get();
    },
-@@ -1195,11 +1218,13 @@ const TargetingGetters = {
+@@ -1143,19 +1170,28 @@ const TargetingGetters = {
+         )
+       : [];
+   },
++#ifdef MOZ_FIREFOX_RELAY
+   get relayProfileInfo() {
+     return QueryCache.getters.relayProfileInfo.get();
+   },
++#endif
++
++#ifdef MOZ_FIREFOX_RELAY
+   get relayEmailMasksCount() {
+     return QueryCache.getters.relayProfileInfo
+       .get()
+       .then(info => info?.masksCount || 0);
+   },
++#endif
++
++#ifdef MOZ_FIREFOX_RELAY
+   get isRelayFreeTier() {
+     return QueryCache.getters.relayProfileInfo
+       .get()
+       .then(info => info !== null && !info.has_premium);
+   },
++#endif
++
+   get platformName() {
+     return AppConstants.platform;
+   },
+@@ -1195,11 +1231,13 @@ const TargetingGetters = {
      return {
        isWebExt,
        isCustomUrl,
@@ -3446,16 +4028,15 @@ index fcae9ae..c6c8ecd 100644
    get activeNotifications() {
      let bts = Cc["@mozilla.org/backgroundtasks;1"]?.getService(
        Ci.nsIBackgroundTasks
-@@ -1249,6 +1274,8 @@ const TargetingGetters = {
+@@ -1249,6 +1287,7 @@ const TargetingGetters = {
      }
      return false;
    },
 +#endif
-+
  
    get isMajorUpgrade() {
      return lazy.BrowserHandler.majorUpgrade;
-@@ -1434,13 +1461,19 @@ const TargetingGetters = {
+@@ -1434,13 +1473,17 @@ const TargetingGetters = {
      return QueryCache.getters.mailtoHandlerHost.get();
    },
  
@@ -3464,18 +4045,16 @@ index fcae9ae..c6c8ecd 100644
      return getAutofillRecords({ collectionName: "creditCards" });
    },
 +#endif
-+
  
 +#ifdef MOZ_FORM_AUTOFILL
    get addressesSaved() {
      return getAutofillRecords({ collectionName: "addresses" });
    },
 +#endif
-+
  
    /**
     * Has the user ever used the Migration Wizard to migrate bookmarks?
-@@ -1499,7 +1532,9 @@ const TargetingGetters = {
+@@ -1499,7 +1542,9 @@ const TargetingGetters = {
     * @return {string}
     */
    get newtabAddonVersion() {
@@ -3486,7 +4065,7 @@ index fcae9ae..c6c8ecd 100644
    },
  
    /**
-@@ -1717,23 +1752,32 @@ const TargetingGetters = {
+@@ -1717,23 +1762,29 @@ const TargetingGetters = {
    // matching against the INITIAL_STATE defaults. previousSessionEnd will
    // return 0 instead to be consistent with the quantity type assertion in the
    // Nimbus targeting context recorder.
@@ -3498,7 +4077,6 @@ index fcae9ae..c6c8ecd 100644
    },
 +#endif
  
-+
 +#ifdef MOZ_BROWSER_MESSAGING
    get messageImpressions() {
      return lazy.ASRouter.initialized
@@ -3506,7 +4084,6 @@ index fcae9ae..c6c8ecd 100644
        : undefined;
    },
 +#endif
-+
  
 +#ifdef MOZ_BROWSER_MESSAGING
    get screenImpressions() {
@@ -3515,11 +4092,10 @@ index fcae9ae..c6c8ecd 100644
        : undefined;
    },
 +#endif
-+
  
    // This is implemented as a targeting attribute because it is needed for
    // background task messages, which don't share preferences with the main
-@@ -1786,7 +1830,7 @@ const TargetingGetters = {
+@@ -1786,7 +1837,7 @@ const TargetingGetters = {
        const hasUpdated = lazy.ExperimentAPI._rsLoader?._hasUpdatedOnce ?? false;
        return hasUpdated;
      } catch (e) {
@@ -3528,7 +4104,7 @@ index fcae9ae..c6c8ecd 100644
          "nimbusExperimentsLoaded check failed",
          e
        );
-@@ -2076,7 +2120,7 @@ export const ASRouterTargeting = {
+@@ -2076,7 +2127,7 @@ export const ASRouterTargeting = {
     * @returns
     */
    async checkMessageTargeting(message, targetingContext, onError, shouldCache) {
@@ -3537,7 +4113,7 @@ index fcae9ae..c6c8ecd 100644
        "in checkMessageTargeting, arguments = ",
        Array.from(arguments) // eslint-disable-line prefer-rest-params
      );
-@@ -2159,7 +2203,7 @@ export const ASRouterTargeting = {
+@@ -2159,7 +2210,7 @@ export const ASRouterTargeting = {
      returnAll = false,
    }) {
      const sortedMessages = getSortedMessages(messages, { ordered });
@@ -3581,11 +4157,32 @@ index cbf43ac..aa81eaa 100644
        lazy.UIState.get().status === lazy.UIState.STATUS_SIGNED_IN;
  
      // If not signed in, no need to suppress
+diff --git a/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs b/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs
+index a2422e6..732db89 100644
+--- a/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs
++++ b/browser/components/asrouter/modules/OnboardingMessageProvider.sys.mjs
+@@ -1781,6 +1781,7 @@ const BASE_MESSAGES = () => [
+     targeting:
+       "doesAppNeedPrivatePin && !'browser.privateWindowRedesign.enabled'|preferenceValue",
+   },
++#ifdef MOZ_FIREFOX_RELAY
+   {
+     id: "PB_NEWTAB_RELAY_PROMO",
+     template: "pb_newtab",
+@@ -1819,6 +1820,8 @@ const BASE_MESSAGES = () => [
+     targeting:
+       "'browser.privateWindowRedesign.enabled'|preferenceValue && 'signon.firefoxRelay.feature'|preferenceValue != 'enabled' && 'signon.firefoxRelay.feature'|preferenceValue != 'disabled'",
+   },
++#endif
++
+   {
+     id: "PRIVATE_WINDOW_BASICS_SPOTLIGHT",
+     template: "spotlight",
 diff --git a/browser/components/asrouter/moz.build b/browser/components/asrouter/moz.build
-index 0bf6e18..aef3bc0 100644
+index 0bf6e18..3a74af7 100644
 --- a/browser/components/asrouter/moz.build
 +++ b/browser/components/asrouter/moz.build
-@@ -7,73 +7,76 @@ JAR_MANIFESTS += ["jar.mn"]
+@@ -7,73 +7,78 @@ JAR_MANIFESTS += ["jar.mn"]
  with Files("**"):
      BUG_COMPONENT = ("Firefox", "Messaging System")
  
@@ -3637,7 +4234,6 @@ index 0bf6e18..aef3bc0 100644
 -MOCHITEST_CHROME_MANIFESTS += ["tests/chrome/chrome.toml"]
 +    EXTRA_JS_MODULES.asrouter += [
 +        "modules/ActorConstants.mjs",
-+        "modules/ASRouter.sys.mjs",
 +        "modules/ASRouterDefaultConfig.sys.mjs",
 +        "modules/ASRouterNewTabHook.sys.mjs",
 +        "modules/ASRouterParentProcessMessageHandler.sys.mjs",
@@ -3654,7 +4250,6 @@ index 0bf6e18..aef3bc0 100644
 +        "modules/MessagingExperimentConstants.sys.mjs",
 +        "modules/MessagingTargetingConstants.sys.mjs",
 +        "modules/MomentsPageHub.sys.mjs",
-+        "modules/OnboardingMessageProvider.sys.mjs",
 +        "modules/PageEventManager.sys.mjs",
 +        "modules/PanelTestProvider.sys.mjs",
 +        "modules/PinnableSitesProvider.sys.mjs",
@@ -3671,15 +4266,12 @@ index 0bf6e18..aef3bc0 100644
 -    "tests/browser/browser.toml",
 -    "tests/browser/messages/browser.toml",
 -]
-+    MOCHITEST_CHROME_MANIFESTS += ["tests/chrome/chrome.toml"]
++    EXTRA_PP_JS_MODULES.asrouter += ["modules/OnboardingMessageProvider.sys.mjs"]
  
 -XPCSHELL_TESTS_MANIFESTS += [
 -    "tests/xpcshell/xpcshell.toml",
 -]
-+    BROWSER_CHROME_MANIFESTS += [
-+        "tests/browser/browser.toml",
-+        "tests/browser/messages/browser.toml",
-+    ]
++    EXTRA_PP_JS_MODULES.asrouter += ["modules/ASRouter.sys.mjs"]
  
 -TESTING_JS_MODULES += [
 -    "content-src/schemas/FxMSCommon.schema.json",
@@ -3699,11 +4291,18 @@ index 0bf6e18..aef3bc0 100644
 -    "tests/InflightAssetsMessageProvider.sys.mjs",
 -    "tests/NimbusRolloutMessageProvider.sys.mjs",
 -]
++    MOCHITEST_CHROME_MANIFESTS += ["tests/chrome/chrome.toml"]
+ 
+-SPHINX_TREES["docs"] = "docs"
++    BROWSER_CHROME_MANIFESTS += [
++        "tests/browser/browser.toml",
++        "tests/browser/messages/browser.toml",
++    ]
++
 +    XPCSHELL_TESTS_MANIFESTS += [
 +        "tests/xpcshell/xpcshell.toml",
 +    ]
- 
--SPHINX_TREES["docs"] = "docs"
++
 +    TESTING_JS_MODULES += [
 +        "content-src/schemas/FxMSCommon.schema.json",
 +        "content-src/templates/InfoBar/InfoBar.schema.json",
@@ -6470,8 +7069,28 @@ index 3e873df..73745a9 100644
    spellCheck: {
      l10nId: "settings-spellcheck-header",
      iconSrc: "chrome://global/skin/icons/check.svg",
+diff --git a/browser/components/preferences/config/moreFromMozilla.mjs b/browser/components/preferences/config/moreFromMozilla.mjs
+index 8692bf6..e965b7a 100644
+--- a/browser/components/preferences/config/moreFromMozilla.mjs
++++ b/browser/components/preferences/config/moreFromMozilla.mjs
+@@ -96,6 +96,7 @@ function getProducts() {
+     });
+   }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   if (lazy.BrowserUtils.shouldShowPromo(lazy.BrowserUtils.PromoType.RELAY)) {
+     products.push({
+       id: "firefox-relay",
+@@ -108,6 +109,7 @@ function getProducts() {
+       },
+     });
+   }
++#endif
+ 
+   products.push(
+     {
 diff --git a/browser/components/preferences/config/passwords-autofill.mjs b/browser/components/preferences/config/passwords-autofill.mjs
-index 72a83f3..dfc35c1 100644
+index 72a83f3..3f17b4f 100644
 --- a/browser/components/preferences/config/passwords-autofill.mjs
 +++ b/browser/components/preferences/config/passwords-autofill.mjs
 @@ -11,13 +11,14 @@ const XPCOMUtils = ChromeUtils.importESModule(
@@ -6530,15 +7149,20 @@ index 72a83f3..dfc35c1 100644
  
    // Windows SSO
    { id: "network.http.windows-sso.enabled", type: "bool" },
-@@ -294,6 +301,7 @@ Preferences.addAll([
+@@ -291,9 +298,12 @@ Preferences.addAll([
+   { id: "signon.generation.enabled", type: "bool" },
+   { id: "signon.autofillForms", type: "bool" },
+   { id: "signon.management.page.breach-alerts.enabled", type: "bool" },
++#ifdef MOZ_FIREFOX_RELAY
    { id: "signon.firefoxRelay.feature", type: "string" },
++#endif
  ]);
  
 +#ifdef MOZ_FORM_AUTOFILL
  Preferences.addSetting({
    id: "saveAndFillAddresses",
    pref: ENABLED_AUTOFILL_ADDRESSES_PREF,
-@@ -731,161 +739,167 @@ Preferences.addSetting(
+@@ -731,161 +741,167 @@ Preferences.addSetting(
    }
  );
  
@@ -6857,7 +7481,7 @@ index 72a83f3..dfc35c1 100644
    passwords: {
      inProgress: false,
      id: "passwordsGroup",
-@@ -1013,6 +1027,7 @@ SettingGroupManager.registerGroups({
+@@ -1013,6 +1029,7 @@ SettingGroupManager.registerGroups({
        },
      ],
    },
@@ -6865,7 +7489,7 @@ index 72a83f3..dfc35c1 100644
    managePayments: {
      items: [
        {
-@@ -1061,6 +1076,18 @@ SettingGroupManager.registerGroups({
+@@ -1061,6 +1078,18 @@ SettingGroupManager.registerGroups({
        },
      ],
    },
@@ -7032,10 +7656,21 @@ index 375f4f0..3d2a89a 100644
                      l10nId: "data-collection-studies-link",
                      controlAttrs: {
 diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
-index bdcbd11..9e31a2f 100644
+index bdcbd11..b2c9bc7 100644
 --- a/browser/components/preferences/config/privacy.mjs
 +++ b/browser/components/preferences/config/privacy.mjs
-@@ -309,6 +309,23 @@ export class PrivacySettingHelpers {
+@@ -24,7 +24,10 @@ const lazy = XPCOMUtils.declareLazy({
+   DownloadUtils: "resource://gre/modules/DownloadUtils.sys.mjs",
+   ExtensionSettingsStore:
+     "resource://gre/modules/ExtensionSettingsStore.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++#endif
++
+   Management: "resource://gre/modules/Extension.sys.mjs",
+   PrivacyMetricsService:
+     "moz-src:///browser/components/protections/PrivacyMetricsService.sys.mjs",
+@@ -309,6 +312,25 @@ export class PrivacySettingHelpers {
    }
  }
  
@@ -7044,10 +7679,12 @@ index bdcbd11..9e31a2f 100644
 +  true
 +);
 +
++#ifdef MOZ_FIREFOX_RELAY
 +const RELAY_INTEGRATION_ENABLED =
 +  PASSWORD_SAVING_ENABLED &&
 +  Services.prefs.getStringPref("signon.firefoxRelay.feature", "disabled") !=
 +    "disabled";
++#endif
 +
 +if (PASSWORD_SAVING_ENABLED) {
 +  ChromeUtils.importESModule(
@@ -7059,7 +7696,7 @@ index bdcbd11..9e31a2f 100644
  const SECURITY_PRIVACY_STATUS_CARD_ENABLED =
    Services.prefs.getBoolPref("browser.settings-redesign.enabled", false) ||
    Services.prefs.getBoolPref(
-@@ -500,10 +517,14 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
+@@ -500,10 +522,14 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
        id: "browser.preferences.config_warning.warningThirdPartyCookies.dismissed",
        type: "bool",
      },
@@ -7078,7 +7715,7 @@ index bdcbd11..9e31a2f 100644
      {
        id: "browser.preferences.config_warning.warningPopupBlocker.dismissed",
        type: "bool",
-@@ -681,11 +702,15 @@ SettingGroupManager.registerGroups({
+@@ -681,11 +707,17 @@ SettingGroupManager.registerGroups({
            "search-l10n-ids": "global-privacy-control-search",
          },
        },
@@ -7087,6 +7724,7 @@ index bdcbd11..9e31a2f 100644
 -        l10nId: "preferences-privacy-relay-available",
 -        supportPage: "firefox-relay-integration",
 -      },
++#ifdef MOZ_FIREFOX_RELAY
 +      ...(RELAY_INTEGRATION_ENABLED
 +        ? [
 +            {
@@ -7096,10 +7734,11 @@ index bdcbd11..9e31a2f 100644
 +            },
 +          ]
 +        : []),
++#endif
        {
          id: "dntRemoval",
          l10nId: "do-not-track-removal3",
-@@ -1512,6 +1537,7 @@ SettingGroupManager.registerGroups({
+@@ -1512,6 +1544,7 @@ SettingGroupManager.registerGroups({
        },
      ],
    },
@@ -7107,7 +7746,7 @@ index bdcbd11..9e31a2f 100644
    ipprotection: {
      subcategory: "vpn",
      l10nId: "ip-protection-description-1",
-@@ -1623,6 +1649,7 @@ SettingGroupManager.registerGroups({
+@@ -1623,6 +1656,7 @@ SettingGroupManager.registerGroups({
        },
      ],
    },
@@ -7115,7 +7754,7 @@ index bdcbd11..9e31a2f 100644
    privacyPanel: {
      iconSrc: "chrome://devtools/skin/images/globe.svg",
      l10nId: "privacy-panel-settings-header",
-@@ -1850,17 +1877,19 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
+@@ -1850,17 +1884,19 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
      )
    );
  
@@ -7146,7 +7785,7 @@ index bdcbd11..9e31a2f 100644
  
    Preferences.addSetting(
      new WarningSettingConfig(
-@@ -1934,10 +1963,14 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
+@@ -1934,10 +1970,14 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
        l10nId: "security-privacy-issue-warning-third-party-cookies",
        id: "warningThirdPartyCookies",
      },
@@ -7165,7 +7804,7 @@ index bdcbd11..9e31a2f 100644
      {
        l10nId: "security-privacy-issue-warning-popup-blocker",
        id: "warningPopupBlocker",
-@@ -2099,7 +2132,7 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
+@@ -2099,7 +2139,7 @@ if (SECURITY_PRIVACY_STATUS_CARD_ENABLED) {
      },
    });
  }
@@ -7174,7 +7813,7 @@ index bdcbd11..9e31a2f 100644
  Preferences.addSetting({
    id: "ipProtectionVisible",
    pref: "browser.ipProtection.enabled",
-@@ -2536,42 +2569,44 @@ Preferences.addSetting({
+@@ -2536,42 +2576,47 @@ Preferences.addSetting({
      !ipProtectionSubscribedToVpn.value &&
      !ipProtectionUpgradeNotAvailable.value,
  });
@@ -7215,6 +7854,7 @@ index bdcbd11..9e31a2f 100644
 -    }
 -  },
 -});
++#ifdef MOZ_FIREFOX_RELAY
 +if (RELAY_INTEGRATION_ENABLED) {
 +  Preferences.addSetting({
 +    id: "relayFeature",
@@ -7248,6 +7888,8 @@ index bdcbd11..9e31a2f 100644
 +    },
 +  });
 +}
++#endif
++
  Preferences.addSetting({
    id: "dntHeaderEnabled",
    pref: "privacy.donottrackheader.enabled",
@@ -7582,7 +8224,7 @@ index 57dad70..0818237 100644
     content/browser/preferences/dialogs/vpnSiteRule.css
 +#endif
 diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
-index 9eb310a..dd66a59 100644
+index 9eb310a..c4cdaea 100644
 --- a/browser/components/preferences/jar.mn
 +++ b/browser/components/preferences/jar.mn
 @@ -3,20 +3,30 @@
@@ -7600,12 +8242,14 @@ index 9eb310a..dd66a59 100644
     content/browser/preferences/translations.js
 +#endif
     content/browser/preferences/search.js
-    content/browser/preferences/privacy.js
+-   content/browser/preferences/privacy.js
++*  content/browser/preferences/privacy.js
 +#ifdef MOZ_FXA
     content/browser/preferences/sync.js
+-   content/browser/preferences/moreFromMozilla.js
 +#endif
 +#ifdef MOZ_MORE_FROM_MOZILLA
-    content/browser/preferences/moreFromMozilla.js
++*  content/browser/preferences/moreFromMozilla.js
 +#endif
 +#ifdef MOZ_FXA
     content/browser/preferences/fxaPairDevice.xhtml
@@ -7640,8 +8284,9 @@ index 9eb310a..dd66a59 100644
     content/browser/preferences/config/aiFeatures.mjs                    (config/aiFeatures.mjs)
 +#endif
     content/browser/preferences/config/firefoxLabs.mjs                   (config/firefoxLabs.mjs)
+-   content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
 +#ifdef MOZ_MORE_FROM_MOZILLA
-    content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
++*  content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
 +#endif
     content/browser/preferences/config/default-browser.mjs               (config/default-browser.mjs)
     content/browser/preferences/config/downloads.mjs                     (config/downloads.mjs)
@@ -7914,6 +8559,26 @@ index 646e78a..adb2c0b 100644
  <html:template xmlns="http://www.w3.org/1999/xhtml" id="template-paneMoreFromMozilla">
    <div id="moreFromMozillaCategory-header"
      class="subcategory"
+diff --git a/browser/components/preferences/moreFromMozilla.js b/browser/components/preferences/moreFromMozilla.js
+index 8460b76..db7a816 100644
+--- a/browser/components/preferences/moreFromMozilla.js
++++ b/browser/components/preferences/moreFromMozilla.js
+@@ -137,6 +137,7 @@ var gMoreFromMozillaPane = {
+       products.push(vpn);
+     }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     if (BrowserUtils.shouldShowPromo(BrowserUtils.PromoType.RELAY)) {
+       const relay = {
+         id: "firefox-relay",
+@@ -151,6 +152,7 @@ var gMoreFromMozillaPane = {
+       };
+       products.push(relay);
+     }
++#endif
+ 
+     products.push({
+       id: "mdn",
 diff --git a/browser/components/preferences/moz.build b/browser/components/preferences/moz.build
 index 2546003..d71cfa0 100644
 --- a/browser/components/preferences/moz.build
@@ -7934,7 +8599,7 @@ index 2546003..d71cfa0 100644
 +if CONFIG["MOZ_MORE_FROM_MOZILLA"]:
 +    BROWSER_CHROME_MANIFESTS += ["tests/moreFromMozilla/browser.toml"]
 diff --git a/browser/components/preferences/preferences.js b/browser/components/preferences/preferences.js
-index df1663c..6d284b7 100644
+index df1663c..6b948d7 100644
 --- a/browser/components/preferences/preferences.js
 +++ b/browser/components/preferences/preferences.js
 @@ -54,14 +54,26 @@ var { PrivateBrowsingUtils } = ChromeUtils.importESModule(
@@ -7970,7 +8635,18 @@ index df1663c..6d284b7 100644
  
  var TAB_SESSION_ID = crypto.randomUUID();
  
-@@ -247,13 +259,33 @@ var focusHistory = new FocusHistory();
+@@ -104,7 +116,10 @@ ChromeUtils.defineESModuleGetters(this, {
+   ExtensionSettingsStore:
+     "resource://gre/modules/ExtensionSettingsStore.sys.mjs",
+   FileUtils: "resource://gre/modules/FileUtils.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++#endif
++
+   HomePage: "resource:///modules/HomePage.sys.mjs",
+   LangPackMatcher: "moz-src:///intl/locale/LangPackMatcher.sys.mjs",
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+@@ -247,13 +262,33 @@ var focusHistory = new FocusHistory();
   */
  var gCurrentHistoryEntryId = null;
  
@@ -8005,7 +8681,7 @@ index df1663c..6d284b7 100644
    about: {
      l10nId: "about-firefox-header",
      iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
-@@ -287,6 +319,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -287,6 +322,7 @@ const CONFIG_PANES = Object.freeze({
      iconSrc: "chrome://global/skin/icons/eye.svg",
      visible: () => srdSectionPrefs.all,
    },
@@ -8013,7 +8689,7 @@ index df1663c..6d284b7 100644
    ai: {
      l10nId: "preferences-ai-controls-header3",
      iconSrc: "chrome://global/skin/icons/highlights.svg",
-@@ -295,6 +328,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -295,6 +331,7 @@ const CONFIG_PANES = Object.freeze({
      visible: () =>
        Services.prefs.getBoolPref("browser.preferences.aiControls", false),
    },
@@ -8021,7 +8697,7 @@ index df1663c..6d284b7 100644
    downloads: {
      l10nId: "pane-downloads3",
      iconSrc: "chrome://browser/skin/downloads/downloads.svg",
-@@ -353,7 +387,12 @@ const CONFIG_PANES = Object.freeze({
+@@ -353,7 +390,12 @@ const CONFIG_PANES = Object.freeze({
    home: {
      l10nId: "home-section",
      iconSrc: "chrome://browser/skin/home.svg",
@@ -8035,7 +8711,7 @@ index df1663c..6d284b7 100644
      module: "chrome://browser/content/preferences/config/home-startup.mjs",
    },
    languages: {
-@@ -362,7 +401,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -362,7 +404,7 @@ const CONFIG_PANES = Object.freeze({
      groupIds: [
        "browserLanguage",
        "websiteLanguage",
@@ -8044,7 +8720,7 @@ index df1663c..6d284b7 100644
        "spellCheck",
      ],
      module: "chrome://browser/content/preferences/config/languages.mjs",
-@@ -384,6 +423,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -384,6 +426,7 @@ const CONFIG_PANES = Object.freeze({
      module:
        "chrome://browser/content/preferences/config/passwords-autofill.mjs",
    },
@@ -8052,7 +8728,7 @@ index df1663c..6d284b7 100644
    manageMemories: {
      parent: "personalizeSmartWindow",
      l10nId: "ai-window-manage-memories-header",
-@@ -391,6 +431,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -391,6 +434,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/aiFeatures.mjs",
      supportPage: "smart-window-memories",
    },
@@ -8060,7 +8736,7 @@ index df1663c..6d284b7 100644
    managePayments: {
      parent: "passwordsAutofill",
      l10nId: "autofill-payment-methods-manage-payments-title",
-@@ -400,7 +441,8 @@ const CONFIG_PANES = Object.freeze({
+@@ -400,7 +444,8 @@ const CONFIG_PANES = Object.freeze({
        "chrome://browser/content/preferences/config/passwords-autofill.mjs",
    },
    profiles: {
@@ -8070,7 +8746,7 @@ index df1663c..6d284b7 100644
      l10nId: "preferences-profiles-group-header",
      groupIds: ["profilePane"],
    },
-@@ -425,6 +467,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -425,6 +470,7 @@ const CONFIG_PANES = Object.freeze({
          : [],
      module: "chrome://browser/content/preferences/config/notifications.mjs",
    },
@@ -8078,7 +8754,7 @@ index df1663c..6d284b7 100644
    personalizeSmartWindow: {
      parent: "ai",
      l10nId: "ai-window-personalize-header",
-@@ -433,10 +476,18 @@ const CONFIG_PANES = Object.freeze({
+@@ -433,10 +479,18 @@ const CONFIG_PANES = Object.freeze({
      groupIds: ["assistantDefaultGroup", "assistantModelGroup", "memoriesGroup"],
      module: "chrome://browser/content/preferences/config/aiFeatures.mjs",
    },
@@ -8098,7 +8774,7 @@ index df1663c..6d284b7 100644
      module:
        "chrome://browser/content/preferences/config/passwords-autofill.mjs",
      visible: () => srdSectionEnabled("passwordsAutofill"),
-@@ -448,11 +499,11 @@ const CONFIG_PANES = Object.freeze({
+@@ -448,11 +502,11 @@ const CONFIG_PANES = Object.freeze({
        "securityPrivacyStatus",
        "securityPrivacyWarnings",
        "etpStatus",
@@ -8112,7 +8788,7 @@ index df1663c..6d284b7 100644
        "connectionLink",
      ],
      module: "chrome://browser/content/preferences/config/privacy.mjs",
-@@ -471,6 +522,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -471,6 +525,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/search.mjs",
      replaces: "search",
    },
@@ -8120,7 +8796,7 @@ index df1663c..6d284b7 100644
    sync: {
      l10nId: "account-sync-section",
      iconSrc: "chrome://browser/skin/fxa/avatar-empty.svg",
-@@ -482,11 +534,13 @@ const CONFIG_PANES = Object.freeze({
+@@ -482,11 +537,13 @@ const CONFIG_PANES = Object.freeze({
        "importBrowserData",
        "profiles",
        "backup",
@@ -8135,7 +8811,7 @@ index df1663c..6d284b7 100644
    moreFromMozilla: {
      l10nId: "more-from-moz-page-header",
      iconSrc: "chrome://browser/skin/preferences/mozilla-16.svg",
-@@ -495,6 +549,8 @@ const CONFIG_PANES = Object.freeze({
+@@ -495,6 +552,8 @@ const CONFIG_PANES = Object.freeze({
      visible: () => NimbusFeatures.moreFromMozilla.getVariable("enabled"),
      replaces: "moreFromMozilla",
    },
@@ -8144,7 +8820,7 @@ index df1663c..6d284b7 100644
    tabsBrowsing: {
      l10nId: "tabs-browsing-section",
      groupIds: [
-@@ -510,6 +566,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -510,6 +569,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/tabs-browsing.mjs",
      visible: () => srdSectionEnabled("tabsBrowsing"),
    },
@@ -8152,7 +8828,7 @@ index df1663c..6d284b7 100644
    translations: {
      parent: srdSectionEnabled("languages") ? "languages" : "general",
      l10nId: "settings-translations-subpage-header",
-@@ -521,19 +578,36 @@ const CONFIG_PANES = Object.freeze({
+@@ -521,19 +581,36 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/translations.mjs",
      visible: () => srdSectionEnabled("translations"),
    },
@@ -8190,7 +8866,7 @@ index df1663c..6d284b7 100644
  
  var gLastCategory = { category: undefined, subcategory: undefined };
  const gXULDOMParser = new DOMParser();
-@@ -599,7 +673,7 @@ function init_all() {
+@@ -599,7 +676,7 @@ function init_all() {
    // immediately when recipes are expected to be available, before
    // firefoxLabs.mjs loads on first navigation. The module itself updates
    // this cache when features are (un)available.
@@ -8199,7 +8875,7 @@ index df1663c..6d284b7 100644
      document.getElementById("category-experimental").hidden =
        Services.prefs.getBoolPref(
          "browser.preferences.experimental.hidden",
-@@ -610,17 +684,29 @@ function init_all() {
+@@ -610,17 +687,29 @@ function init_all() {
    // The Sync category needs to be the last of the "real" categories
    // registered and initialized since many tests wait for the
    // "sync-pane-loaded" observer notification before starting the test.
@@ -8240,7 +8916,7 @@ index df1663c..6d284b7 100644
    }
    register_module("paneSearchResults", gSearchResultsPane);
    for (let [id, config] of Object.entries(CONFIG_PANES)) {
-@@ -652,7 +738,8 @@ function init_all() {
+@@ -652,7 +741,8 @@ function init_all() {
          module: "chrome://browser/content/preferences/config/browser-icon.mjs",
        });
      }
@@ -8250,7 +8926,7 @@ index df1663c..6d284b7 100644
      NimbusFeatures.moreFromMozilla.recordExposureEvent({ once: true });
      if (NimbusFeatures.moreFromMozilla.getVariable("enabled")) {
        document.getElementById("category-more-from-mozilla").hidden = false;
-@@ -660,6 +747,7 @@ function init_all() {
+@@ -660,6 +750,7 @@ function init_all() {
          NimbusFeatures.moreFromMozilla.getVariable("template");
        register_module("paneMoreFromMozilla", gMoreFromMozillaPane);
      }
@@ -8258,7 +8934,7 @@ index df1663c..6d284b7 100644
    }
  
    gSearchResultsPane.init();
-@@ -760,10 +848,11 @@ async function gotoPref(
+@@ -760,10 +851,11 @@ async function gotoPref(
  ) {
    let redesignEnabled = srdSectionPrefs.all;
    let categories = document.getElementById("categories");
@@ -8377,7 +9053,7 @@ index a91a2b0..d61eb44 100644
        </vbox>
      </vbox>
 diff --git a/browser/components/preferences/privacy.inc.xhtml b/browser/components/preferences/privacy.inc.xhtml
-index 78e2e93..4f4eb2a 100644
+index 78e2e93..a65a6a6 100644
 --- a/browser/components/preferences/privacy.inc.xhtml
 +++ b/browser/components/preferences/privacy.inc.xhtml
 @@ -397,8 +397,10 @@
@@ -8391,8 +9067,24 @@ index 78e2e93..4f4eb2a 100644
  
  <html:setting-group groupid="cookiesAndSiteData" data-category="panePrivacy" hidden="true" data-srd-groupid="cookiesAndSiteData2"/>
  <html:setting-group groupid="cookiesAndSiteData2" data-category="panePrivacy" hidden="true" data-srd-migrated="" />
+@@ -458,6 +460,7 @@
+                 preference="pref.privacy.disable_button.view_passwords"/>
+       </vbox>
+     </hbox>
++#ifdef MOZ_FIREFOX_RELAY
+     <hbox class="indent" id="relayIntegrationBox" flex="1" align="center">
+       <checkbox id="relayIntegration"
+                 class="tail-with-learn-more"
+@@ -467,6 +470,7 @@
+               class="learnMore"
+               data-l10n-id="relay-integration-learn-more-link"/>
+     </hbox>
++#endif
+     <hbox class="indent" id="breachAlertsBox" flex="1" align="center">
+       <checkbox id="breachAlerts"
+                 class="tail-with-learn-more"
 diff --git a/browser/components/preferences/privacy.js b/browser/components/preferences/privacy.js
-index 885d4e1..fb6e1e1 100644
+index 885d4e1..304f5a9 100644
 --- a/browser/components/preferences/privacy.js
 +++ b/browser/components/preferences/privacy.js
 @@ -14,9 +14,14 @@ const { PRIVACY_SEGMENTATION_PREF } = ChromeUtils.importESModule(
@@ -8443,7 +9135,7 @@ index 885d4e1..fb6e1e1 100644
      initSettingGroup("etpStatus");
      initSettingGroup("etpBanner");
      initSettingGroup("etpAdvanced");
-@@ -689,34 +699,40 @@ var gPrivacyPane = {
+@@ -689,34 +699,42 @@ var gPrivacyPane = {
        "command",
        gPrivacyPane.showDoHExceptions
      );
@@ -8495,7 +9187,9 @@ index 885d4e1..fb6e1e1 100644
 -    // Init passwords settings group
 -    initSettingGroup("passwords");
 +      this._initPasswordGenerationUI();
++#ifdef MOZ_FIREFOX_RELAY
 +      this._initRelayIntegrationUI();
++#endif
 +      this._initMasterPasswordUI();
 +      this._initOSAuthentication();
 +      initSettingGroup("passwords");
@@ -8508,6 +9202,52 @@ index 885d4e1..fb6e1e1 100644
  
      setSyncFromPrefListener("contentBlockingBlockCookiesCheckbox", () =>
        this.readBlockCookies()
+@@ -1726,6 +1744,7 @@ var gPrivacyPane = {
+     document.getElementById("generatePasswordsBox").hidden = !prefValue;
+   },
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   toggleRelayIntegration() {
+     const checkbox = document.getElementById("relayIntegration");
+     if (checkbox.checked) {
+@@ -1736,14 +1755,18 @@ var gPrivacyPane = {
+       Glean.relayIntegration.disabledPrefChange.record();
+     }
+   },
++#endif
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   _updateRelayIntegrationUI() {
+     document.getElementById("relayIntegrationBox").hidden =
+       !FirefoxRelay.isAvailable;
+     document.getElementById("relayIntegration").checked =
+       FirefoxRelay.isAvailable && !FirefoxRelay.isDisabled;
+   },
++#endif
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   _initRelayIntegrationUI() {
+     document
+       .getElementById("relayIntegrationLearnMoreLink")
+@@ -1761,6 +1784,7 @@ var gPrivacyPane = {
+ 
+     this._updateRelayIntegrationUI();
+   },
++#endif
+ 
+   async _toggleOSAuth() {
+     let osReauthCheckbox = document.getElementById("osReauthCheckbox");
+@@ -1840,8 +1864,10 @@ var gPrivacyPane = {
+     document.getElementById("passwordExceptions").disabled = !prefValue;
+     document.getElementById("generatePasswords").disabled = !prefValue;
+     document.getElementById("passwordAutofillCheckbox").disabled = !prefValue;
++#ifdef MOZ_FIREFOX_RELAY
+     document.getElementById("relayIntegration").disabled =
+       !prefValue || Services.prefs.prefIsLocked("signon.firefoxRelay.feature");
++#endif
+     // don't override pref value in UI
+     return undefined;
+   },
 diff --git a/browser/components/preferences/tests/browser.toml b/browser/components/preferences/tests/browser.toml
 index 74fd58c..61a0e5a 100644
 --- a/browser/components/preferences/tests/browser.toml
@@ -8881,6 +9621,42 @@ index 0000000..b7ccce2
 +    event.target.dataset.receivedInput = "true";
 +  });
 +</script>
+diff --git a/browser/components/preferences/tests/moreFromMozilla/browser.toml b/browser/components/preferences/tests/moreFromMozilla/browser.toml
+index e0674ec..4ff84fa 100644
+--- a/browser/components/preferences/tests/moreFromMozilla/browser.toml
++++ b/browser/components/preferences/tests/moreFromMozilla/browser.toml
+@@ -13,5 +13,6 @@ tags = "os_integration"
+ ["browser_moreFromMozilla_monitor.js"]
+ 
+ ["browser_moreFromMozilla_relay.js"]
++skip-if = ["!firefox_relay"]
+ 
+ ["browser_moreFromMozilla_vpn.js"]
+diff --git a/browser/components/preferences/tests/moreFromMozilla/browser_moreFromMozilla.js b/browser/components/preferences/tests/moreFromMozilla/browser_moreFromMozilla.js
+index 37b078e..dd93f44 100644
+--- a/browser/components/preferences/tests/moreFromMozilla/browser_moreFromMozilla.js
++++ b/browser/components/preferences/tests/moreFromMozilla/browser_moreFromMozilla.js
+@@ -45,7 +45,7 @@ add_task(async function test_config_renders_with_expected_cards() {
+   );
+ 
+   ok(vpnPromoCard, "VPN card is present");
+-  ok(relayPromoCard, "Relay card is present");
++  is(!!relayPromoCard, AppConstants.MOZ_FIREFOX_RELAY, "Relay card follows its build capability");
+   ok(mdnCard, "MDN card is present");
+   ok(thunderbirdCard, "Thunderbird card is present");
+   ok(enterpriseCard, "Firefox Enterprise card is present");
+diff --git a/browser/components/preferences/tests/privacy/browser.toml b/browser/components/preferences/tests/privacy/browser.toml
+index 2801eef..557b493 100644
+--- a/browser/components/preferences/tests/privacy/browser.toml
++++ b/browser/components/preferences/tests/privacy/browser.toml
+@@ -40,6 +40,7 @@ tags = "os_integration"
+ ["browser_privacy_passwordGenerationAndAutofill.js"]
+ 
+ ["browser_privacy_relayIntegration.js"]
++skip-if = ["!firefox_relay"]
+ 
+ ["browser_privacy_status_card.js"]
+ 
 diff --git a/browser/components/privatebrowsing/content/aboutPrivateBrowsing.html b/browser/components/privatebrowsing/content/aboutPrivateBrowsing.html
 index c5ba88b..308ea51 100644
 --- a/browser/components/privatebrowsing/content/aboutPrivateBrowsing.html
@@ -12471,10 +13247,10 @@ index ede3c36..42b198f 100644
        const prefConfig = PREFS_CONFIG.get(pref);
        if (!prefConfig.getValue) {
 diff --git a/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs b/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs
-index 36b1eb9..03220fa 100644
+index 36b1eb9..2ce37d6 100644
 --- a/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs
 +++ b/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs
-@@ -2,6 +2,8 @@
+@@ -2,8 +2,11 @@
   * License, v. 2.0. If a copy of the MPL was not distributed with this
   * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
  
@@ -12482,10 +13258,26 @@ index 36b1eb9..03220fa 100644
 +
  /** @import {Store} from "resource://newtab/lib/Store.sys.mjs" */
  
++
  import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-@@ -226,7 +228,8 @@ export class PrivacyFeed {
+ 
+ const lazy = {};
+@@ -12,7 +15,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
+     "moz-src:///browser/components/protections/PrivacyMetricsService.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
+   UIState: "resource://services-sync/UIState.sys.mjs",
+-  FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++  ...(AppConstants.MOZ_FIREFOX_RELAY
++    ? { FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs" }
++    : {}),
+   ProfileAge: "resource://gre/modules/ProfileAge.sys.mjs",
+   SpecialMessageActions:
+     "resource://messaging-system/lib/SpecialMessageActions.sys.mjs",
+@@ -224,18 +229,22 @@ export class PrivacyFeed {
+   async getFeatureFlags() {
+     let signedIn = false;
      let hasLogins = false;
-     let relayMasks = false;
+-    let relayMasks = false;
      try {
 -      signedIn = lazy.UIState.get().status === lazy.UIState.STATUS_SIGNED_IN;
 +      signedIn = AppConstants.MOZ_SERVICES_SYNC &&
@@ -12493,6 +13285,102 @@ index 36b1eb9..03220fa 100644
      } catch (e) {}
      try {
        hasLogins = (await Services.logins.countLoginsAsync("", "", "")) > 0;
+     } catch (e) {}
+-    try {
+-      const profile = await lazy.FirefoxRelay.getRelayProfileInfo();
+-      relayMasks = (profile?.masksCount || 0) > 0;
+-    } catch (e) {}
+-    return { signedIn, hasLogins, relayMasks };
++    const features = { signedIn, hasLogins };
++    if (AppConstants.MOZ_FIREFOX_RELAY) {
++      features.relayMasks = false;
++      try {
++        const profile = await lazy.FirefoxRelay.getRelayProfileInfo();
++        features.relayMasks = (profile?.masksCount || 0) > 0;
++      } catch (e) {}
++    }
++    return features;
+   }
+ 
+   getProfileCreatedMs() {
+diff --git a/browser/extensions/newtab/lib/Widgets/PrivacyMessages.sys.mjs b/browser/extensions/newtab/lib/Widgets/PrivacyMessages.sys.mjs
+index dacbe56..7b5e263 100644
+--- a/browser/extensions/newtab/lib/Widgets/PrivacyMessages.sys.mjs
++++ b/browser/extensions/newtab/lib/Widgets/PrivacyMessages.sys.mjs
+@@ -75,6 +75,8 @@
+  * keys off `category`/`icon`/`countSource`, never the id.
+  */
+ 
++import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
++
+ export const CATEGORY = {
+   EMPTY: "empty",
+   INFO: "info",
+@@ -383,33 +385,37 @@ export const PRIVACY_MESSAGES = [
+     feature: "private-window",
+     cta: CTA_PRIVATE_WINDOW,
+   },
+-  {
+-    // Relay: email mask for sign-ups
+-    id: "newtab-privacy-message-promo-relay-1",
+-    category: CATEGORY.PROMO,
+-    icon: "star",
+-    countSource: "none",
+-    feature: "relay",
+-    cta: ctaAttributedUrl(RELAY, "use-email-mask-global"),
+-  },
+-  {
+-    // Relay: protect real address from spam
+-    id: "newtab-privacy-message-promo-relay-2",
+-    category: CATEGORY.PROMO,
+-    icon: "star",
+-    countSource: "none",
+-    feature: "relay",
+-    cta: ctaAttributedUrl(RELAY, "protect-your-inbox-global"),
+-  },
+-  {
+-    // Relay: 50 free email masks
+-    id: "newtab-privacy-message-promo-relay-3",
+-    category: CATEGORY.PROMO,
+-    icon: "star",
+-    countSource: "none",
+-    feature: "relay",
+-    cta: ctaAttributedUrl(RELAY, "50-free-email-mask-global"),
+-  },
++  ...(AppConstants.MOZ_FIREFOX_RELAY
++    ? [
++        {
++          // Relay: email mask for sign-ups
++          id: "newtab-privacy-message-promo-relay-1",
++          category: CATEGORY.PROMO,
++          icon: "star",
++          countSource: "none",
++          feature: "relay",
++          cta: ctaAttributedUrl(RELAY, "use-email-mask-global"),
++        },
++        {
++          // Relay: protect real address from spam
++          id: "newtab-privacy-message-promo-relay-2",
++          category: CATEGORY.PROMO,
++          icon: "star",
++          countSource: "none",
++          feature: "relay",
++          cta: ctaAttributedUrl(RELAY, "protect-your-inbox-global"),
++        },
++        {
++          // Relay: 50 free email masks
++          id: "newtab-privacy-message-promo-relay-3",
++          category: CATEGORY.PROMO,
++          icon: "star",
++          countSource: "none",
++          feature: "relay",
++          cta: ctaAttributedUrl(RELAY, "50-free-email-mask-global"),
++        },
++      ]
++    : []),
+ ];
+ 
+ function startOfUTCDay(ms) {
 diff --git a/browser/installer/package-manifest.in b/browser/installer/package-manifest.in
 index 04bd235..59a9e94 100644
 --- a/browser/installer/package-manifest.in
@@ -12764,7 +13652,7 @@ index 66306f2..1b9754a 100644
 +
 +EXTRA_PP_JS_MODULES += ["BrowserUsageTelemetry.sys.mjs"]
 diff --git a/browser/moz.configure b/browser/moz.configure
-index 8979a2e..466ee82 100644
+index 8979a2e..a086a29 100644
 --- a/browser/moz.configure
 +++ b/browser/moz.configure
 @@ -2,12 +2,66 @@
@@ -12836,10 +13724,12 @@ index 8979a2e..466ee82 100644
  imply_option("MOZ_PROFILE_MIGRATOR", True)
  
  
-@@ -53,6 +107,13 @@ imply_option("MOZ_STUB_INSTALLER", True, when=requires_stub_installer)
+@@ -53,6 +107,15 @@ imply_option("MOZ_STUB_INSTALLER", True, when=requires_stub_installer)
  
  include("../toolkit/moz.configure")
  
++imply_option("--enable-firefox-relay", False, reason="--disable-mozilla-accounts", when=~moz_fxa)
++
 +# These optional frontends use the shared messaging/onboarding implementation.
 +@depends(moz_ml, moz_fxa, moz_newtab, moz_uitour)
 +def browser_messaging_required(ml, accounts, newtab, uitour):
@@ -12851,7 +13741,7 @@ index 8979a2e..466ee82 100644
  @depends("--enable-maintenance-service", when=target_is_windows)
  @imports(_from="mozbuild.nsis", _import="installer_files")
 diff --git a/browser/themes/shared/browser-shared.css b/browser/themes/shared/browser-shared.css
-index 6ca16f4..1521785 100644
+index 6ca16f4..9130890 100644
 --- a/browser/themes/shared/browser-shared.css
 +++ b/browser/themes/shared/browser-shared.css
 @@ -28,11 +28,15 @@
@@ -12870,8 +13760,25 @@ index 6ca16f4..1521785 100644
  @import url("chrome://browser/skin/formautofill-notification.css");
  
  :root,
+@@ -1368,6 +1372,7 @@ popupnotificationcontent {
+   display: block;
+ }
+ 
++%ifdef MOZ_FIREFOX_RELAY
+ /* Relay Integration */
+ 
+ .relay-integration-header {
+@@ -1474,6 +1479,8 @@ popupnotificationcontent {
+   }
+ }
+ 
++%endif
++
+ /* History swipe navigation animation */
+ 
+ #historySwipeAnimationContainer {
 diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
-index 2ee4fc2..aebf4a0 100644
+index 2ee4fc2..76643ab 100644
 --- a/browser/themes/shared/jar.inc.mn
 +++ b/browser/themes/shared/jar.inc.mn
 @@ -16,10 +16,12 @@
@@ -12910,7 +13817,7 @@ index 2ee4fc2..aebf4a0 100644
    skin/classic/browser/webRTC-indicator.css                    (../shared/webRTC-indicator.css)
    skin/classic/browser/webRTC-menubar-indicator.css            (../shared/webRTC-menubar-indicator.css)
    skin/classic/browser/addons/addon-install-blocked.svg        (../shared/addons/addon-install-blocked.svg)
-@@ -175,17 +181,23 @@
+@@ -175,17 +181,25 @@
    skin/classic/browser/preferences/fox-ai.svg                  (../shared/preferences/fox-ai.svg)
    skin/classic/browser/preferences/fxaPairDevice.css           (../shared/preferences/fxaPairDevice.css)
    skin/classic/browser/preferences/ios-menu.svg                (../shared/preferences/ios-menu.svg)
@@ -12923,7 +13830,9 @@ index 2ee4fc2..aebf4a0 100644
    skin/classic/browser/preferences/applications.css            (../shared/preferences/applications.css)
    skin/classic/browser/preferences/privacy.css                 (../shared/preferences/privacy.css)
 +#ifdef MOZ_MORE_FROM_MOZILLA
++#ifdef MOZ_FIREFOX_RELAY
    skin/classic/browser/preferences/relay-logo.svg              (../shared/preferences/relay-logo.svg)
++#endif
 +#endif
    skin/classic/browser/preferences/search-arrow-indicator.svg  (../shared/preferences/search-arrow-indicator.svg)
    skin/classic/browser/preferences/vpn-logo.svg                (../shared/preferences/vpn-logo.svg)
@@ -12935,7 +13844,7 @@ index 2ee4fc2..aebf4a0 100644
    skin/classic/browser/fxa/fxa-spinner.svg                     (../shared/fxa/fxa-spinner.svg)
    skin/classic/browser/fxa/sync-illustration.svg               (../shared/fxa/sync-illustration.svg)
    skin/classic/browser/fxa/sync-illustration-issue.svg         (../shared/fxa/sync-illustration-issue.svg)
-@@ -194,9 +206,11 @@
+@@ -194,9 +208,11 @@
    skin/classic/browser/fxa/sync-promo-connectdevice.svg        (../shared/fxa/sync-promo-connectdevice.svg)
    skin/classic/browser/fxa/sync-promo-bookmarks.svg            (../shared/fxa/sync-promo-bookmarks.svg)
    skin/classic/browser/fxa/send-to-device.svg                  (../shared/fxa/send-to-device.svg)
@@ -12948,7 +13857,7 @@ index 2ee4fc2..aebf4a0 100644
    skin/classic/browser/fxa/avatar.svg                          (../shared/fxa/avatar.svg)
    skin/classic/browser/fxa/avatar-color.svg                    (../shared/fxa/avatar-color.svg)
 diff --git a/browser/themes/shared/preferences/preferences.css b/browser/themes/shared/preferences/preferences.css
-index 4330a6d..1583acc 100644
+index 4330a6d..2ff7233 100644
 --- a/browser/themes/shared/preferences/preferences.css
 +++ b/browser/themes/shared/preferences/preferences.css
 @@ -1120,6 +1120,7 @@ richlistitem .text-link:hover {
@@ -12959,7 +13868,19 @@ index 4330a6d..1583acc 100644
  /* This is an HTML div (not XUL hbox), so it needs explicit display:flex for
     horizontal icon+title layout. */
  #moreFromMozillaCategory-header {
-@@ -1274,6 +1275,8 @@ richlistitem .text-link:hover {
+@@ -1185,9 +1186,11 @@ richlistitem .text-link:hover {
+     background-image: url("chrome://browser/skin/preferences/monitor-logo.svg");
+   }
+ 
++%ifdef MOZ_FIREFOX_RELAY
+   #firefox-relay {
+     background-image: url("chrome://browser/skin/preferences/relay-logo.svg");
+   }
++%endif
+ 
+   #mdn {
+     background-image: url("chrome://browser/skin/preferences/mdn-logo.svg");
+@@ -1274,6 +1277,8 @@ richlistitem .text-link:hover {
    }
  }
  
@@ -14065,10 +14986,33 @@ index 233832b..639ddb2 100644
  - name: browser.contentblocking.database.enabled
    type: bool
 diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
-index e4c8b49..be02817 100644
+index e4c8b49..309fe6b 100644
 --- a/modules/libpref/init/all.js
 +++ b/modules/libpref/init/all.js
-@@ -3126,7 +3126,9 @@ pref("extensions.webextensions.ExtensionStorageIDB.enabled", true);
+@@ -422,7 +422,6 @@ pref("gfx.webrender.batched-texture-uploads", false);
+ pref("gfx.webrender.draw-calls-for-texture-copy", false);
+ #endif
+ 
+-
+ pref("accessibility.warn_on_browsewithcaret", true);
+ 
+ pref("accessibility.browsewithcaret_shortcut.enabled", true);
+@@ -2985,12 +2984,14 @@ pref("signon.includeOtherSubdomainsInLookup",     true);
+ // This temporarily prevents the primary password to reprompt for autocomplete.
+ pref("signon.masterPasswordReprompt.timeout_ms", 900000); // 15 Minutes
+ pref("signon.showAutoCompleteFooter",             false);
++#ifdef MOZ_FIREFOX_RELAY
+ pref("signon.firefoxRelay.base_url", "https://relay.firefox.com/api/v1/");
+ pref("signon.firefoxRelay.learn_more_url", "https://support.mozilla.org/1/firefox/%VERSION%/%OS%/%LOCALE%/firefox-relay-integration");
+ pref("signon.firefoxRelay.manage_url", "https://relay.firefox.com/accounts/profile/?utm_medium=firefox-desktop&utm_source=modal&utm_campaign=limit&utm_content=manage-masks-global");
+ pref("signon.firefoxRelay.terms_of_service_url", "https://www.mozilla.org/%LOCALE%/about/legal/terms/subscription-services/");
+ pref("signon.firefoxRelay.privacy_policy_url", "https://www.mozilla.org/%LOCALE%/privacy/subscription-services/");
+ pref("signon.signupDetection.confidenceThreshold",     "0.75");
++#endif
+ 
+ // Logins Rust storage backend is enabled by default
+ #if MOZ_UPDATE_CHANNEL != release && MOZ_UPDATE_CHANNEL != esr
+@@ -3126,7 +3127,9 @@ pref("extensions.webextensions.ExtensionStorageIDB.enabled", true);
  // Whether to allow the inline options browser in HTML about:addons page.
  pref("extensions.htmlaboutaddons.inline-options.enabled", true);
  // Show recommendations on the extension and theme list views.
@@ -14078,7 +15022,7 @@ index e4c8b49..be02817 100644
  
  // Whether the Nova Themes picker should be enabled in the about:addons page.
  // (disabled by default here, so that other applications embedding Gecko
-@@ -3135,9 +3137,13 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", true);
+@@ -3135,9 +3138,13 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", true);
  pref("browser.aboutaddons.novaThemesPickerEnabled", false);
  
  // The URL for the privacy policy related to recommended add-ons.
@@ -14137,6 +15081,18 @@ index eea27d8..79276fd 100644
    // This is essentially the "run" method - created from nsHostResolver
    if (mCancelled) {
      return NS_ERROR_FAILURE;
+diff --git a/python/mozbuild/mozbuild/mozinfo.py b/python/mozbuild/mozbuild/mozinfo.py
+index 714067a..2513578 100644
+--- a/python/mozbuild/mozbuild/mozinfo.py
++++ b/python/mozbuild/mozbuild/mozinfo.py
+@@ -78,6 +78,7 @@ def build_dict(config, env=os.environ):
+     d["pgo"] = substs.get("MOZ_PGO") == "1"
+     d["crashreporter"] = bool(substs.get("MOZ_CRASHREPORTER"))
+     d["normandy"] = substs.get("MOZ_NORMANDY") == "1"
++    d["firefox_relay"] = bool(substs.get("MOZ_FIREFOX_RELAY"))
+     d["datareporting"] = bool(substs.get("MOZ_DATA_REPORTING"))
+     d["healthreport"] = substs.get("MOZ_SERVICES_HEALTHREPORT") == "1"
+     d["sync"] = substs.get("MOZ_SERVICES_SYNC") == "1"
 diff --git a/security/manager/ssl/moz.build b/security/manager/ssl/moz.build
 index ee748c9..453c81c 100644
 --- a/security/manager/ssl/moz.build
@@ -15314,6 +16270,255 @@ index 2a6726f..a8a974f 100644
      content/extensions/schemas/types.json
      content/extensions/schemas/user_scripts.json
      content/extensions/schemas/user_scripts_content.json
+diff --git a/toolkit/components/formautofill/FormAutofillChild.sys.mjs b/toolkit/components/formautofill/FormAutofillChild.sys.mjs
+index 6637112..1a7651a 100644
+--- a/toolkit/components/formautofill/FormAutofillChild.sys.mjs
++++ b/toolkit/components/formautofill/FormAutofillChild.sys.mjs
+@@ -24,7 +24,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+     "resource://gre/modules/shared/FormAutofillHandler.sys.mjs",
+   FormAutofillUtils: "resource://gre/modules/shared/FormAutofillUtils.sys.mjs",
+   FormLikeFactory: "resource://gre/modules/FormLikeFactory.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FormScenarios: "resource://gre/modules/FormScenarios.sys.mjs",
++#endif
++
+   FormStateManager: "resource://gre/modules/shared/FormStateManager.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+   FORM_SUBMISSION_REASON: "resource://gre/actors/FormHandlerChild.sys.mjs",
+@@ -52,27 +55,27 @@ export class FormAutofillChild extends JSWindowActorChild {
+    * Keep track of autofill handlers that are waiting for the parent process
+    * to send back the identified result.
+    */
+-  #handlerWaitingForDetectedComplete = new Map();
++#literal   #handlerWaitingForDetectedComplete = new Map();
+ 
+   /**
+    * Keep track of handler that are waiting for the
+    * notification to re-fill fields after a form change
+    */
+-  #handlerWaitingForFillOnFormChangeComplete = new Set();
++#literal   #handlerWaitingForFillOnFormChangeComplete = new Set();
+ 
+   /**
+    * Inputs whose dropdown was withheld for an unrecognized autocomplete value
+    * since they were last focused, so that telemetry records it once per focus.
+    */
+-  #dropdownSuppressedInputs = new WeakSet();
++#literal   #dropdownSuppressedInputs = new WeakSet();
+ 
+   /**
+    * Number of times the dropdown was withheld per form handler, recorded as a
+    * total when the form is submitted or the page is left.
+    */
+-  #dropdownSuppressedCounts = new Map();
++#literal   #dropdownSuppressedCounts = new Map();
+ 
+-  #isListeningForPageHideToRecordSuppressedTotals = false;
++#literal   #isListeningForPageHideToRecordSuppressedTotals = false;
+ 
+   /**
+    * Keep track of handler that are waiting for the parent process
+@@ -80,7 +83,7 @@ export class FormAutofillChild extends JSWindowActorChild {
+    * to prevent the field update heuristics from changing the detected field
+    * details while the form submission heuristics is trying to capture them.
+    */
+-  #handlerWaitingForFormSubmissionComplete = new Set();
++#literal   #handlerWaitingForFormSubmissionComplete = new Set();
+ 
+   constructor() {
+     super();
+@@ -1128,7 +1131,7 @@ export class FormAutofillChild extends JSWindowActorChild {
+     return fieldDetails;
+   }
+ 
+-  #markAsAutofillField(fieldDetail) {
++#literal   #markAsAutofillField(fieldDetail) {
+     const element = fieldDetail.element;
+ 
+     // Since Form Autofill popup is only for input element, any non-Input
+@@ -1157,14 +1160,19 @@ export class FormAutofillChild extends JSWindowActorChild {
+       .getFormHandler(input)
+       ?.getFieldDetailByElement(input);
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     const scenarioName = lazy.FormScenarios.detect({ input }).signUpForm
+       ? "SignUpFormScenario"
+       : "";
++#endif
++
+     return {
+       fieldName: fieldDetail?.fieldName,
+       elementId: fieldDetail?.elementId,
+       inputType: input.type,
++#ifdef MOZ_FIREFOX_RELAY
+       scenarioName,
++#endif
+     };
+   }
+ 
+@@ -1231,7 +1239,7 @@ export class FormAutofillChild extends JSWindowActorChild {
+     return true;
+   }
+ 
+-  #recordDropdownSuppressedTotal(handler) {
++#literal   #recordDropdownSuppressedTotal(handler) {
+     const count = this.#dropdownSuppressedCounts.get(handler);
+     if (!count) {
+       return;
+@@ -1240,7 +1248,7 @@ export class FormAutofillChild extends JSWindowActorChild {
+     Glean.formautofill.dropdownSuppressedTotal.record({ count });
+   }
+ 
+-  #listenForPageHideToRecordSuppressedTotals() {
++#literal   #listenForPageHideToRecordSuppressedTotals() {
+     if (this.#isListeningForPageHideToRecordSuppressedTotals) {
+       return;
+     }
+@@ -1302,7 +1310,7 @@ export class FormAutofillChild extends JSWindowActorChild {
+     return acResult;
+   }
+ 
+-  #getHandlerByElementId(elementId) {
++#literal   #getHandlerByElementId(elementId) {
+     const element = lazy.FormAutofillUtils.getElementByIdentifier(elementId);
+     return this._fieldDetailsManager.getFormHandler(element);
+   }
+diff --git a/toolkit/components/formautofill/FormAutofillParent.sys.mjs b/toolkit/components/formautofill/FormAutofillParent.sys.mjs
+index 33c764b..45440ce 100644
+--- a/toolkit/components/formautofill/FormAutofillParent.sys.mjs
++++ b/toolkit/components/formautofill/FormAutofillParent.sys.mjs
+@@ -49,7 +49,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   FormAutofillPrompter: "resource://autofill/FormAutofillPrompter.sys.mjs",
+   MIGRATION_SAFE_POINT_TOPIC: "resource://autofill/FormAutofillStorage.sys.mjs",
+   PassportRecord: "resource://gre/modules/shared/PassportRecord.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++#endif
++
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+ });
+ 
+@@ -73,7 +76,7 @@ let gLastPrimaryPasswordCancelled = Number.NEGATIVE_INFINITY;
+ 
+ // TODO Bug 2064859 - refactor this out as external provider
+ ChromeUtils.defineLazyGetter(lazy, "SmartFormFillAutocomplete", () => {
+-  if (AppConstants.MOZ_BUILD_APP != "browser") {
++  if (!AppConstants.MOZ_ML || AppConstants.MOZ_BUILD_APP != "browser") {
+     return undefined;
+   }
+ 
+@@ -1221,7 +1224,14 @@ export class FormAutofillParent extends JSWindowActorParent {
+    *         `allFieldNames` is an array containing all the matched field name found in this section.
+    */
+   async searchAutoCompleteEntries(searchString, options) {
+-    const { fieldName, elementId, inputType, scenarioName } = options;
++    const {
++      fieldName,
++      elementId,
++      inputType,
++#ifdef MOZ_FIREFOX_RELAY
++      scenarioName,
++#endif
++    } = options;
+ 
+     const section = this.getSectionByElementId(elementId);
+     if (!section.isValidSection() || !section.isEnabled()) {
+@@ -1233,11 +1243,13 @@ export class FormAutofillParent extends JSWindowActorParent {
+       return null;
+     }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     const relayPromise = lazy.FirefoxRelay.autocompleteItemsAsync({
+       origin: this.formOrigin,
+       scenarioName,
+       hasInput: !!searchString?.length,
+     });
++#endif
+ 
+     const smartFormFillPromise =
+       lazy.SmartFormFillAutocomplete?.autocompleteItemsAsync({
+@@ -1253,12 +1265,25 @@ export class FormAutofillParent extends JSWindowActorParent {
+       fieldName,
+     });
+ 
+-    const [records, relayEntries, smartFormFillEntries] = await Promise.all([
++    const [
++      records,
++#ifdef MOZ_FIREFOX_RELAY
++      relayEntries,
++#endif
++      smartFormFillEntries,
++    ] = await Promise.all([
+       recordsPromise,
++#ifdef MOZ_FIREFOX_RELAY
+       relayPromise,
++#endif
+       smartFormFillPromise,
+     ]);
+-    const externalEntries = [...relayEntries, ...smartFormFillEntries];
++    const externalEntries = [
++#ifdef MOZ_FIREFOX_RELAY
++      ...relayEntries,
++#endif
++      ...smartFormFillEntries,
++    ];
+ 
+     // Sort addresses by timeLastUsed for showing the lastest used address at top.
+     records.sort((a, b) => b.timeLastUsed - a.timeLastUsed);
+@@ -1268,7 +1293,7 @@ export class FormAutofillParent extends JSWindowActorParent {
+ 
+   // The dropdown is torn down when the reauthentication or confirmation prompt
+   // takes focus, so bring it back once the flow is over.
+-  #reopenAutocompletePopup() {
++#literal   #reopenAutocompletePopup() {
+     if (!this.manager || this.manager.isClosed) {
+       return;
+     }
+@@ -1422,7 +1447,7 @@ export class FormAutofillParent extends JSWindowActorParent {
+ 
+   // Credit card number and security code will only be filled when they are
+   // same-origin with the frame that triggers the autofilling.
+-  #FIELDS_FILLED_WHEN_SAME_ORIGIN = ["cc-number", "cc-csc"];
++#literal   #FIELDS_FILLED_WHEN_SAME_ORIGIN = ["cc-number", "cc-csc"];
+ 
+   /**
+    * Determines whether a field is eligible for autofill based on its origin.
+@@ -1782,7 +1807,7 @@ export class FormAutofillParent extends JSWindowActorParent {
+     return allSections;
+   }
+ 
+-  #getTemporaryRecordForTab(collectionName) {
++#literal   #getTemporaryRecordForTab(collectionName) {
+     // The temporary record is stored in the top-level actor. Reached through
+     // manager, which is null once the window has gone away, where
+     // browsingContext throws instead: getRecords() awaits before calling this,
+diff --git a/toolkit/components/formautofill/jar.mn b/toolkit/components/formautofill/jar.mn
+index efa742a..927c02c 100644
+--- a/toolkit/components/formautofill/jar.mn
++++ b/toolkit/components/formautofill/jar.mn
+@@ -4,7 +4,21 @@
+ 
+ toolkit.jar:
+ % resource autofill %res/autofill/
+-  res/autofill/ (./*.sys.mjs)
++  res/autofill/AutofillStorageMigrator.sys.mjs (./AutofillStorageMigrator.sys.mjs)
++  res/autofill/FormAutofill.ios.sys.mjs (./FormAutofill.ios.sys.mjs)
++  res/autofill/FormAutofill.sys.mjs (./FormAutofill.sys.mjs)
++  res/autofill/FormAutofillChild.ios.sys.mjs (./FormAutofillChild.ios.sys.mjs)
++* res/autofill/FormAutofillChild.sys.mjs (./FormAutofillChild.sys.mjs)
++  res/autofill/FormAutofillContent.sys.mjs (./FormAutofillContent.sys.mjs)
++* res/autofill/FormAutofillParent.sys.mjs (./FormAutofillParent.sys.mjs)
++  res/autofill/FormAutofillPreferences.sys.mjs (./FormAutofillPreferences.sys.mjs)
++  res/autofill/FormAutofillStorageBase.sys.mjs (./FormAutofillStorageBase.sys.mjs)
++  res/autofill/FormAutofillSync.sys.mjs (./FormAutofillSync.sys.mjs)
++  res/autofill/ProfileAutoCompleteResult.sys.mjs (./ProfileAutoCompleteResult.sys.mjs)
++  res/autofill/RustAutofillAdapterBase.sys.mjs (./RustAutofillAdapterBase.sys.mjs)
++  res/autofill/RustAutofillAddressStorage.sys.mjs (./RustAutofillAddressStorage.sys.mjs)
++  res/autofill/RustAutofillCreditCardStorage.sys.mjs (./RustAutofillCreditCardStorage.sys.mjs)
++  res/autofill/RustAutofillStore.sys.mjs (./RustAutofillStore.sys.mjs)
+   res/autofill/phonenumberutils/ (./phonenumberutils/*.sys.mjs)
+   res/autofill/addressmetadata/ (./addressmetadata/*)
+   res/autofill/content/ (./content/*)
 diff --git a/toolkit/components/formautofill/moz.build b/toolkit/components/formautofill/moz.build
 index 933c0a3..866cb9b 100644
 --- a/toolkit/components/formautofill/moz.build
@@ -15522,10 +16727,25 @@ index 5c0d75d..c9bc859 100644
    profileAgeCreated: typeAssertions.quantity,
    profileGroupProfileCount: typeAssertions.quantity,
 diff --git a/toolkit/components/passwordmgr/LoginHelper.sys.mjs b/toolkit/components/passwordmgr/LoginHelper.sys.mjs
-index cefec69..eaf5211 100644
+index cefec69..7c5e863 100644
 --- a/toolkit/components/passwordmgr/LoginHelper.sys.mjs
 +++ b/toolkit/components/passwordmgr/LoginHelper.sys.mjs
-@@ -1249,6 +1249,10 @@ export const LoginHelper = {
+@@ -434,12 +434,14 @@ export const LoginHelper = {
+     Services.prefs.addObserver("signon.", () => this.updateSignonPrefs());
+     this.updateSignonPrefs();
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     // Watch for FXA Logout to reset signon.firefoxRelay to 'available'
+     // Using hard-coded value for FxAccountsCommon.ONLOGOUT_NOTIFICATION because
+     // importing FxAccountsCommon here caused hard-to-diagnose crash.
+     Services.obs.addObserver(() => {
+       Services.prefs.clearUserPref("signon.firefoxRelay.feature");
+     }, "fxaccounts:onlogout");
++#endif
+   },
+ 
+   updateSignonPrefs() {
+@@ -1249,6 +1251,10 @@ export const LoginHelper = {
      window,
      { filterString = "", entryPoint = "", loginGuid = null } = {}
    ) {
@@ -15536,6 +16756,35 @@ index cefec69..eaf5211 100644
      // Get currently active tab's origin
      const openedFrom =
        window.gBrowser?.selectedTab.linkedBrowser.currentURI.spec;
+@@ -1908,10 +1914,10 @@ LoginHelper.init();
+ 
+ export class OptInFeature {
+   implementation;
+-  #offered;
+-  #enabled;
+-  #disabled;
+-  #pref;
++#literal   #offered;
++#literal   #enabled;
++#literal   #disabled;
++#literal   #pref;
+ 
+   static PREF_AVAILABLE_VALUE = "available";
+   static PREF_OFFERED_VALUE = "offered";
+@@ -1974,11 +1980,11 @@ export class OptInFeature {
+     this.#markAs(OptInFeature.PREF_DISABLED_VALUE);
+   }
+ 
+-  #markAs(value) {
++#literal   #markAs(value) {
+     Services.prefs.setStringPref(this.#pref, value);
+   }
+ 
+-  #updateImplementation() {
++#literal   #updateImplementation() {
+     switch (this.implementationPref) {
+       case OptInFeature.PREF_ENABLED_VALUE:
+         this.implementation = new this.#enabled();
 diff --git a/toolkit/components/passwordmgr/LoginManager.sys.mjs b/toolkit/components/passwordmgr/LoginManager.sys.mjs
 index b0a88a8..4df328e 100644
 --- a/toolkit/components/passwordmgr/LoginManager.sys.mjs
@@ -15594,6 +16843,518 @@ index b0a88a8..4df328e 100644
      const storage = await this._getStorage();
      const loginsCount = await recordStorageOperation("count", storage, () =>
        storage.countLoginsAsync(origin, formActionOrigin, httpRealm)
+diff --git a/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs b/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs
+index a158378..b534b74 100644
+--- a/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginManagerChild.sys.mjs
+@@ -49,7 +49,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   ContentDOMReference: "resource://gre/modules/ContentDOMReference.sys.mjs",
+   DeferredTask: "resource://gre/modules/DeferredTask.sys.mjs",
+   FormLikeFactory: "resource://gre/modules/FormLikeFactory.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FormScenarios: "resource://gre/modules/FormScenarios.sys.mjs",
++#endif
++
+   FORM_SUBMISSION_REASON: "resource://gre/actors/FormHandlerChild.sys.mjs",
+   InsecurePasswordUtils: "resource://gre/modules/InsecurePasswordUtils.sys.mjs",
+   LoginAutoCompleteResult: "resource://gre/modules/LoginAutoComplete.sys.mjs",
+@@ -412,9 +415,9 @@ export class LoginFormState {
+   /**
+    * Caches the results of the username heuristics
+    */
+-  #cachedIsInferredUsernameField = new WeakMap();
+-  #cachedIsInferredEmailField = new WeakMap();
+-  #cachedIsInferredLoginForm = new WeakMap();
++#literal   #cachedIsInferredUsernameField = new WeakMap();
++#literal   #cachedIsInferredEmailField = new WeakMap();
++#literal   #cachedIsInferredLoginForm = new WeakMap();
+ 
+   /**
+    * Records the mock username field when its associated form is submitted.
+@@ -429,7 +432,7 @@ export class LoginFormState {
+   captureLoginTimeStamp = 0;
+ 
+   // Scenarios detected on this page
+-  #scenariosByRoot = new WeakMap();
++#literal   #scenariosByRoot = new WeakMap();
+ 
+   getScenario(inputElement) {
+     const formLikeRoot = lazy.FormLikeFactory.findRootForField(inputElement);
+@@ -501,7 +504,7 @@ export class LoginFormState {
+    * @param {Element} element the form to check.
+    * @returns {boolean} True if the element is likely a login form
+    */
+-  #isProbablyAUsernameLoginForm(formElement, inputElement) {
++#literal   #isProbablyAUsernameLoginForm(formElement, inputElement) {
+     let result = this.#cachedIsInferredLoginForm.get(formElement);
+     if (result === undefined) {
+       // We should revisit these rules after we collect more positive or negative
+@@ -544,7 +547,7 @@ export class LoginFormState {
+    * @returns {boolean} whether the username and password fields still have the
+    *                    last-filled values, if previously filled.
+    */
+-  #isLoginAlreadyFilled(aUsernameField) {
++#literal   #isLoginAlreadyFilled(aUsernameField) {
+     let formLikeRoot = lazy.FormLikeFactory.findRootForField(aUsernameField);
+     // Look for the existing LoginForm.
+     let existingLoginForm =
+@@ -695,7 +698,7 @@ export class LoginFormState {
+    *
+    * @param {HTMLInputElement} focusedField
+    */
+-  #onUsernameFocus(focusedField) {
++#literal   #onUsernameFocus(focusedField) {
+     if (
+       !focusedField.mozIsTextField(true) ||
+       focusedField.hasBeenTypePassword ||
+@@ -1340,7 +1343,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    *
+    * @type {WeakMap}
+    */
+-  #deferredPasswordAddedTasksByRootElement = new WeakMap();
++#literal   #deferredPasswordAddedTasksByRootElement = new WeakMap();
+ 
+   /**
+    * WeakMap of a document to the array of callbacks to execute when the document becomes visible and loaded.
+@@ -1350,25 +1353,25 @@ export class LoginManagerChild extends JSWindowActorChild {
+    *
+    * @type {WeakMap}
+    */
+-  #pendingTaskByDocument = new WeakMap();
++#literal   #pendingTaskByDocument = new WeakMap();
+ 
+   /**
+    * Maps all DOM content documents in this content process, including those in
+    * frames, to the current state used by the Login Manager.
+    */
+-  #loginFormStateByDocument = new WeakMap();
++#literal   #loginFormStateByDocument = new WeakMap();
+ 
+   /**
+    * Set of fields where the user specifically requested password generation
+    * (from the context menu) even if we wouldn't offer it on this field by default.
+    */
+-  #fieldsWithPasswordGenerationForcedOn = new WeakSet();
++#literal   #fieldsWithPasswordGenerationForcedOn = new WeakSet();
+ 
+   /**
+    * Tracks whether the web progress listener that listens for the
+    * restoring of documents from the bfcache is already added
+    */
+-  #isListeningForDocumentRestoring = false;
++#literal   #isListeningForDocumentRestoring = false;
+ 
+   static forWindow(window) {
+     return window.windowGlobalChild?.getActor("LoginManager");
+@@ -1413,17 +1416,20 @@ export class LoginManagerChild extends JSWindowActorChild {
+         this.filledWithGeneratedPassword(controlledElement);
+         break;
+       }
++#ifdef MOZ_FIREFOX_RELAY
+       case "PasswordManager:FillRelayUsername": {
+         const { controlledElement } = lazy.gFormFillService;
+         this.fillRelayUsername(controlledElement, msg.data);
+         break;
+       }
++#endif
++
+     }
+ 
+     return undefined;
+   }
+ 
+-  #onUseGeneratedPassword(inputElementIdentifier) {
++#literal   #onUseGeneratedPassword(inputElementIdentifier) {
+     let inputElement = lazy.ContentDOMReference.resolve(inputElementIdentifier);
+     if (!inputElement) {
+       lazy.log("Could not resolve inputElementIdentifier to a living element.");
+@@ -1537,7 +1543,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    * Set up web progress listener that listens for the restoring of a document
+    * from the  bfcache in order to refill the previously autofilled login fields
+    */
+-  #ensureDocumentRestoredListenerRegistered() {
++#literal   #ensureDocumentRestoredListenerRegistered() {
+     if (this.#isListeningForDocumentRestoring) {
+       // The web progress listener is already set up
+       return;
+@@ -1570,7 +1576,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    * form or formless login fields in case they are removed from DOM
+    * before we are able to capture them.
+    */
+-  #onPrepareFormSubmission() {
++#literal   #onPrepareFormSubmission() {
+     let docState = this.stateForDocument(this.document);
+     let weakModificationsRootElements =
+       ChromeUtils.nondeterministicGetWeakMapKeys(
+@@ -1614,7 +1620,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    *
+    * @param {HTMLElement} element form or password input field that was removed from the DOM
+    */
+-  #onDOMElementRemoved(element) {
++#literal   #onDOMElementRemoved(element) {
+     if (!lazy.LoginHelper.formRemovalCaptureEnabled) {
+       return;
+     }
+@@ -1649,7 +1655,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    * @param {string} reason heuristic that detected the form submission
+    *                        (see FormHandlerChild.FORM_SUBMISSION_REASON)
+    */
+-  #onFormSubmission(form, reason) {
++#literal   #onFormSubmission(form, reason) {
+     switch (reason) {
+       case lazy.FORM_SUBMISSION_REASON.PAGE_NAVIGATION:
+         this._onPageNavigation();
+@@ -1668,7 +1674,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+     }
+   }
+ 
+-  #runPendingTasksByDocument(document) {
++#literal   #runPendingTasksByDocument(document) {
+     const tasks = this.#pendingTaskByDocument.get(document) ?? [];
+     tasks.forEach(task => task());
+     this.#pendingTaskByDocument.delete(document);
+@@ -1686,7 +1692,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    * @param {Document} document The document whose visibility and load state are monitored.
+    * @param {Function} fn The task function to defer until the document is ready and visible.
+    */
+-  #handleEventOnceReady(event, document, fn) {
++#literal   #handleEventOnceReady(event, document, fn) {
+     lazy.log(
+       `Defer handling event, document.visibilityState: ${document.visibilityState}, ` +
+         `readyState: ${document.readyState}, defer handling ${event.type}.`
+@@ -1773,7 +1779,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+     }
+   }
+ 
+-  #getIsPrimaryPasswordSet() {
++#literal   #getIsPrimaryPasswordSet() {
+     return Services.cpmm.sharedData.get("isPrimaryPasswordSet");
+   }
+ 
+@@ -1781,13 +1787,13 @@ export class LoginManagerChild extends JSWindowActorChild {
+    * This function is used to determine if the document is ready for processing DOM events
+    * to fetch logins and fill forms. Currently, we wait until the document is visible
+    */
+-  #isReadyForAutofill(document) {
++#literal   #isReadyForAutofill(document) {
+     return (
+       document.visibilityState == "visible" && document.readyState == "complete"
+     );
+   }
+ 
+-  #onDOMFormHasPassword(event) {
++#literal   #onDOMFormHasPassword(event) {
+     if (!event.isTrusted) {
+       return;
+     }
+@@ -1819,12 +1825,12 @@ export class LoginManagerChild extends JSWindowActorChild {
+     );
+   }
+ 
+-  #processDOMFormHasPasswordEvent(form) {
++#literal   #processDOMFormHasPasswordEvent(form) {
+     const formLike = lazy.LoginFormFactory.createFromForm(form);
+     this.#fetchLoginsFromParentAndFillForm(formLike);
+   }
+ 
+-  #onDOMPossibleUsernameInputAdded(event) {
++#literal   #onDOMPossibleUsernameInputAdded(event) {
+     if (!event.isTrusted) {
+       return;
+     }
+@@ -1862,7 +1868,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+     );
+   }
+ 
+-  #processDOMPossibleUsernameInputAddedEvent(target) {
++#literal   #processDOMPossibleUsernameInputAddedEvent(target) {
+     let formLike;
+     if (HTMLFormElement.isInstance(target)) {
+       formLike = lazy.LoginFormFactory.createFromForm(target);
+@@ -1895,7 +1901,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+     Glean.pwmgr.isUsernameOnlyForm[usernameField ? "true" : "false"].add();
+   }
+ 
+-  #onDOMInputPasswordAdded(event) {
++#literal   #onDOMInputPasswordAdded(event) {
+     if (!event.isTrusted) {
+       return;
+     }
+@@ -1927,7 +1933,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+     );
+   }
+ 
+-  #processDOMInputPasswordAddedEvent(pwField) {
++#literal   #processDOMInputPasswordAddedEvent(pwField) {
+     const formLike = lazy.LoginFormFactory.createFromField(pwField);
+ 
+     let deferredTask = this.#deferredPasswordAddedTasksByRootElement.get(
+@@ -1980,7 +1986,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    *
+    * @param {LoginForm} form to fetch the logins for then try autofill.
+    */
+-  #fetchLoginsFromParentAndFillForm(form) {
++#literal   #fetchLoginsFromParentAndFillForm(form) {
+     if (!lazy.LoginHelper.enabled) {
+       return;
+     }
+@@ -2597,9 +2603,11 @@ export class LoginManagerChild extends JSWindowActorChild {
+   /**
+    * Fill the relay generated username to a username field.
+    */
++#ifdef MOZ_FIREFOX_RELAY
+   fillRelayUsername(usernameField, value) {
+     usernameField.setUserInput(value);
+   }
++#endif
+ 
+   /**
+    * Notify the parent that we are ignoring the password edit
+@@ -2765,10 +2773,13 @@ export class LoginManagerChild extends JSWindowActorChild {
+ 
+     if (usernameField) {
+       const isSignUpForm =
++#ifdef MOZ_FIREFOX_RELAY
+         lazy.FormScenarios.detect({
+           input: usernameField,
+           formRoot: form.rootElement,
+-        }).signUpForm ?? passwordACFieldName == "new-password";
++        }).signUpForm ??
++#endif
++        passwordACFieldName == "new-password";
+ 
+       if (isSignUpForm) {
+         scenario = new SignUpFormScenario(usernameField, passwordField);
+@@ -3129,7 +3140,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+     return docState.getScenario(inputElement);
+   }
+ 
+-  #interestedInputs = [];
++#literal   #interestedInputs = [];
+ 
+   markAsAutoCompletableField(input) {
+     this.#interestedInputs.push(input);
+@@ -3166,9 +3177,11 @@ export class LoginManagerChild extends JSWindowActorChild {
+       isProbablyANewPasswordField = Logic.isProbablyANewPasswordField(input);
+     }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     const scenarioName = lazy.FormScenarios.detect({ input }).signUpForm
+       ? "SignUpFormScenario"
+       : "";
++#endif
+ 
+     const r = {
+       formOrigin,
+@@ -3178,14 +3191,16 @@ export class LoginManagerChild extends JSWindowActorChild {
+       hasBeenTypePassword,
+       inputType: input.type,
+       isProbablyANewPasswordField,
++#ifdef MOZ_FIREFOX_RELAY
+       scenarioName,
++#endif
+       inputMaxLength: input.maxLength,
+       isWebAuthn: this.#isWebAuthnCredentials(autocompleteInfo),
+     };
+     return r;
+   }
+ 
+-  #searchStartTimeMS = null;
++#literal   #searchStartTimeMS = null;
+ 
+   /**
+    * Ask the provider whether it might have autocomplete entry to show
+@@ -3293,7 +3308,7 @@ export class LoginManagerChild extends JSWindowActorChild {
+    * @returns whether the non-autofill credential type (https://html.spec.whatwg.org/multipage/form-control-infrastructure.html#non-autofill-credential-type)
+    * of the input field is "webauthn"
+    */
+-  #isWebAuthnCredentials(autocompleteInfo) {
++#literal   #isWebAuthnCredentials(autocompleteInfo) {
+     return autocompleteInfo.credentialType == "webauthn";
+   }
+ }
+diff --git a/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs b/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
+index ed13516..4071df0 100644
+--- a/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
+@@ -32,7 +32,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+     "resource://gre/modules/AutocompleteRemoveRecord.sys.mjs",
+   ChromeMigrationUtils:
+     "moz-src:///browser/components/migration/ChromeMigrationUtils.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++#endif
++
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+   MigrationUtils:
+     "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
+@@ -43,7 +46,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+ });
+ 
+ ChromeUtils.defineLazyGetter(lazy, "SmartFormFillAutocomplete", () => {
+-  if (AppConstants.MOZ_BUILD_APP != "browser") {
++  if (!AppConstants.MOZ_ML || AppConstants.MOZ_BUILD_APP != "browser") {
+     return undefined;
+   }
+ 
+@@ -248,7 +251,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     return browsingContext.embedderElement;
+   }
+ 
+-  #origin = null;
++#literal   #origin = null;
+   get origin() {
+     if (!this.#origin) {
+       this.#origin = lazy.LoginHelper.getLoginOrigin(
+@@ -409,12 +412,12 @@ export class LoginManagerParent extends JSWindowActorParent {
+     return undefined;
+   }
+ 
+-  #onUpdateDoorhangerSuggestions(possibleValues) {
++#literal   #onUpdateDoorhangerSuggestions(possibleValues) {
+     this.possibleValues.usernames = possibleValues.usernames;
+     this.possibleValues.passwords = possibleValues.passwords;
+   }
+ 
+-  #onFormSubmit() {
++#literal   #onFormSubmit() {
+     Services.obs.notifyObservers(
+       null,
+       "passwordmgr-form-submission-detected",
+@@ -422,7 +425,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     );
+   }
+ 
+-  #onPasswordEditedOrGenerated(data) {
++#literal   #onPasswordEditedOrGenerated(data) {
+     lazy.log("#onPasswordEditedOrGenerated: Received PasswordManager.");
+     if (gListenerForTests) {
+       lazy.log("#onPasswordEditedOrGenerated: Calling gListenerForTests.");
+@@ -434,7 +437,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     this._onPasswordEditedOrGenerated(browser, this.origin, data);
+   }
+ 
+-  #onIgnorePasswordEdit() {
++#literal   #onIgnorePasswordEdit() {
+     lazy.log("#onIgnorePasswordEdit: Received PasswordManager.");
+     if (gListenerForTests) {
+       lazy.log("#onIgnorePasswordEdit: Calling gListenerForTests.");
+@@ -444,7 +447,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     }
+   }
+ 
+-  #onShowDoorhanger(data) {
++#literal   #onShowDoorhanger(data) {
+     const browser = this.getRootBrowser();
+     // Read before awaiting: the actor may be destroyed by the time the doorhanger resolves.
+     const browsingContext = this.browsingContext;
+@@ -460,7 +463,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     }
+   }
+ 
+-  #onOpenImportableLearnMore() {
++#literal   #onOpenImportableLearnMore() {
+     const window = this.getRootBrowser().documentGlobal;
+     window.openTrustedLinkIn(
+       Services.urlFormatter.formatURLPref("app.support.baseURL") +
+@@ -511,7 +514,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     }
+   }
+ 
+-  #onOpenPreferences(hostname, entryPoint, loginGuid) {
++#literal   #onOpenPreferences(hostname, entryPoint, loginGuid) {
+     const window = this.getRootBrowser().documentGlobal;
+     lazy.LoginHelper.openPasswordManager(window, {
+       filterString: hostname,
+@@ -520,7 +523,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+     });
+   }
+ 
+-  #onFormProcessed(formid, autofillResult) {
++#literal   #onFormProcessed(formid, autofillResult) {
+     const topActor =
+       this.browsingContext.currentWindowGlobal.getActor("LoginManager");
+     topActor.sendAsyncMessage("PasswordManager:formProcessed", { formid });
+@@ -535,15 +538,19 @@ export class LoginManagerParent extends JSWindowActorParent {
+     }
+   }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   async #offerRelayIntegration(origin) {
+     const browser = lazy.LoginHelper.getBrowserForPrompt(this.getRootBrowser());
+     return lazy.FirefoxRelay.offerRelayIntegration(browser, origin);
+   }
++#endif
+ 
++#ifdef MOZ_FIREFOX_RELAY
+   async #generateRelayUsername(origin) {
+     const browser = lazy.LoginHelper.getBrowserForPrompt(this.getRootBrowser());
+     return lazy.FirefoxRelay.generateUsername(browser, origin);
+   }
++#endif
+ 
+   async #promptForAuthenticator(selection) {
+     const browser = lazy.LoginHelper.getBrowserForPrompt(this.getRootBrowser());
+@@ -839,6 +846,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+ 
+     let autocompleteItems = [];
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     if (!hasBeenTypePassword) {
+       autocompleteItems.push(
+         ...(await lazy.FirefoxRelay.autocompleteItemsAsync({
+@@ -848,6 +856,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+         }))
+       );
+     }
++#endif
+ 
+     const browsingContext = this.getBrowsingContextToUse();
+     if (lazy.SmartFormFillAutocomplete && browsingContext) {
+@@ -1000,7 +1009,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+   }
+ 
+   // Look for an existing login that matches the form login.
+-  #findSameLogin(logins, formLogin) {
++#literal   #findSameLogin(logins, formLogin) {
+     return logins.find(login => {
+       let same;
+ 
+@@ -1598,7 +1607,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+ 
+   // The dropdown is torn down when the reauthentication or confirmation prompt
+   // takes focus, so bring it back once the flow is over.
+-  #reopenAutocompletePopup() {
++#literal   #reopenAutocompletePopup() {
+     if (!this.manager || this.manager.isClosed) {
+       return;
+     }
+@@ -1718,6 +1727,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+         break;
+       }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+       case "PasswordManager:offerRelayIntegration": {
+         Glean.relayIntegration.clickedOfferRelay.record({
+           value: data.telemetry.flowId,
+@@ -1729,7 +1739,9 @@ export class LoginManagerParent extends JSWindowActorParent {
+         }
+         break;
+       }
++#endif
+ 
++#ifdef MOZ_FIREFOX_RELAY
+       case "PasswordManager:generateRelayUsername": {
+         Glean.relayIntegration.clickedFillUsername.record({
+           value: data.telemetry.flowId,
+@@ -1741,6 +1753,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+         }
+         break;
+       }
++#endif
+ 
+       case "PasswordManager:promptForAuthenticator": {
+         return this.#promptForAuthenticator(data.selection);
 diff --git a/toolkit/components/passwordmgr/LoginStore.sys.mjs b/toolkit/components/passwordmgr/LoginStore.sys.mjs
 index 922dcc7..a393d98 100644
 --- a/toolkit/components/passwordmgr/LoginStore.sys.mjs
@@ -15611,6 +17372,37 @@ index 922dcc7..a393d98 100644
    JSONFile.call(this, {
      path: aPath,
      dataPostProcessor: this._dataPostProcessor.bind(this),
+diff --git a/toolkit/components/passwordmgr/moz.build b/toolkit/components/passwordmgr/moz.build
+index ec47371..78b684b 100644
+--- a/toolkit/components/passwordmgr/moz.build
++++ b/toolkit/components/passwordmgr/moz.build
+@@ -34,13 +34,10 @@ EXTRA_JS_MODULES += [
+     "crypto-SDR.sys.mjs",
+     "InsecurePasswordUtils.sys.mjs",
+     "LoginAutoComplete.sys.mjs",
+-    "LoginHelper.sys.mjs",
+     "LoginInfo.sys.mjs",
+     "LoginManager.shared.sys.mjs",
+     "LoginManager.sys.mjs",
+     "LoginManagerAuthPrompter.sys.mjs",
+-    "LoginManagerChild.sys.mjs",
+-    "LoginManagerParent.sys.mjs",
+     "LoginManagerPrompter.sys.mjs",
+     "LoginRecipes.sys.mjs",
+     "LoginRelatedRealms.sys.mjs",
+@@ -50,6 +47,12 @@ EXTRA_JS_MODULES += [
+     "storage-rust.sys.mjs",
+ ]
+ 
++EXTRA_PP_JS_MODULES += ["LoginHelper.sys.mjs"]
++
++EXTRA_PP_JS_MODULES += ["LoginManagerChild.sys.mjs"]
++
++EXTRA_PP_JS_MODULES += ["LoginManagerParent.sys.mjs"]
++
+ EXTRA_JS_MODULES.shared += [
+     "shared/LoginFormFactory.sys.mjs",
+     "shared/NewPasswordModel.sys.mjs",
 diff --git a/toolkit/components/passwordmgr/storage-json.sys.mjs b/toolkit/components/passwordmgr/storage-json.sys.mjs
 index 94aeb44..e673ee2 100644
 --- a/toolkit/components/passwordmgr/storage-json.sys.mjs
@@ -15643,6 +17435,46 @@ index 4ebe9c3..5965642 100644
      if (this.#initializationPromise) {
        this.log("rust storage already initialized");
      } else {
+diff --git a/toolkit/components/passwordmgr/test/browser/browser.toml b/toolkit/components/passwordmgr/test/browser/browser.toml
+index 2208d14..67fc504 100644
+--- a/toolkit/components/passwordmgr/test/browser/browser.toml
++++ b/toolkit/components/passwordmgr/test/browser/browser.toml
+@@ -211,6 +211,7 @@ support-files = [
+ https_first_disabled = true
+ 
+ ["browser_isProbablyASignUpForm.js"]
++skip-if = ["!firefox_relay"]
+ support-files = ["form_signup_detection.html"]
+ 
+ ["browser_localip_frame.js"]
+@@ -245,15 +246,19 @@ skip-if = [
+ ]
+ 
+ ["browser_relay_signup_flow.js"]
++skip-if = ["!firefox_relay"]
+ support-files = ["browser_relay_utils.js"]
+ 
+ ["browser_relay_signup_flow_showToAllBrowsers.js"]
++skip-if = ["!firefox_relay"]
+ support-files = ["browser_relay_utils.js"]
+ 
+ ["browser_relay_telemetry.js"]
++skip-if = ["!firefox_relay"]
+ support-files = ["browser_relay_utils.js"]
+ 
+ ["browser_relay_use.js"]
++skip-if = ["!firefox_relay"]
+ support-files = ["browser_relay_utils.js"]
+ 
+ ["browser_rust_storage_primary_password.js"]
+@@ -262,6 +267,7 @@ skip-if = [
+ ]
+ 
+ ["browser_telemetry_SignUpFormRuleset.js"]
++skip-if = ["!firefox_relay"]
+ 
+ ["browser_test_changeContentInputValue.js"]
+ 
 diff --git a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
 index 08c6951..1568be8 100644
 --- a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
@@ -15776,11 +17608,265 @@ index e1eefe2..e4ee33b 100644
     content/global/commonDialog.xhtml          (content/commonDialog.xhtml)
     content/global/commonDialog.css            (content/commonDialog.css)
     content/global/selectDialog.js             (content/selectDialog.js)
+diff --git a/toolkit/components/satchel/FormHistoryChild.sys.mjs b/toolkit/components/satchel/FormHistoryChild.sys.mjs
+index b9d9b05..ab10bdf 100644
+--- a/toolkit/components/satchel/FormHistoryChild.sys.mjs
++++ b/toolkit/components/satchel/FormHistoryChild.sys.mjs
+@@ -10,7 +10,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
+   FormHistoryAutoCompleteResult:
+     "resource://gre/modules/FormHistoryAutoComplete.sys.mjs",
++#ifdef MOZ_FIREFOX_RELAY
+   FormScenarios: "resource://gre/modules/FormScenarios.sys.mjs",
++#endif
++
+   adaptExternalAutocompleteItem: "resource://gre/modules/FillHelpers.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+@@ -45,7 +48,7 @@ export class FormHistoryChild extends JSWindowActorChild {
+     }
+   }
+ 
+-  #repopulateAutocompletePopup() {
++#literal   #repopulateAutocompletePopup() {
+     const input = lazy.gFormFillService.QueryInterface(Ci.nsIAutoCompleteInput);
+     if (!input.popupOpen) {
+       return;
+@@ -70,7 +73,7 @@ export class FormHistoryChild extends JSWindowActorChild {
+     return input.name || input.id;
+   }
+ 
+-  #onDOMFormBeforeSubmit(form) {
++#literal   #onDOMFormBeforeSubmit(form) {
+     if (
+       !lazy.gEnabled ||
+       lazy.PrivateBrowsingUtils.isContentWindowPrivate(form.documentGlobal)
+@@ -164,11 +167,19 @@ export class FormHistoryChild extends JSWindowActorChild {
+    */
+   getAutoCompleteSearchOption(input) {
+     const inputName = FormHistoryChild.getInputName(input);
++#ifdef MOZ_FIREFOX_RELAY
+     const scenarioName = lazy.FormScenarios.detect({ input }).signUpForm
+       ? "SignUpFormScenario"
+       : "";
++#endif
+ 
+-    return { inputName, inputType: input.type, scenarioName };
++    return {
++      inputName,
++      inputType: input.type,
++#ifdef MOZ_FIREFOX_RELAY
++      scenarioName,
++#endif
++    };
+   }
+ 
+   /**
+@@ -240,7 +251,7 @@ export class FormHistoryChild extends JSWindowActorChild {
+     return acResult;
+   }
+ 
+-  #isTextControl(input) {
++#literal   #isTextControl(input) {
+     return [
+       "text",
+       "email",
+diff --git a/toolkit/components/satchel/FormHistoryParent.sys.mjs b/toolkit/components/satchel/FormHistoryParent.sys.mjs
+index b3d67d6..a210979 100644
+--- a/toolkit/components/satchel/FormHistoryParent.sys.mjs
++++ b/toolkit/components/satchel/FormHistoryParent.sys.mjs
+@@ -8,13 +8,16 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
+ const lazy = {};
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
++#ifdef MOZ_FIREFOX_RELAY
+   FirefoxRelay: "resource://gre/modules/FirefoxRelay.sys.mjs",
++#endif
++
+   FormHistory: "resource://gre/modules/FormHistory.sys.mjs",
+   LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
+ });
+ 
+ ChromeUtils.defineLazyGetter(lazy, "SmartFormFillAutocomplete", () => {
+-  if (AppConstants.MOZ_BUILD_APP != "browser") {
++  if (!AppConstants.MOZ_ML || AppConstants.MOZ_BUILD_APP != "browser") {
+     return undefined;
+   }
+ 
+@@ -59,7 +62,7 @@ export class FormHistoryParent extends JSWindowActorParent {
+     return undefined;
+   }
+ 
+-  #onFormSubmitEntries(entries) {
++#literal   #onFormSubmitEntries(entries) {
+     // Don't store form history in private browsing sessions, or when the
+     // browsing context cannot be determined.
+     if (this.browsingContext?.usePrivateBrowsing ?? true) {
+@@ -89,7 +92,9 @@ export class FormHistoryParent extends JSWindowActorParent {
+     searchString,
+     params,
+     inputType,
++#ifdef MOZ_FIREFOX_RELAY
+     scenarioName,
++#endif
+   }) {
+     searchString = searchString.trim().toLowerCase();
+ 
+@@ -119,11 +124,14 @@ export class FormHistoryParent extends JSWindowActorParent {
+       );
+     }
+ 
++#ifdef MOZ_FIREFOX_RELAY
+     const relayPromise = lazy.FirefoxRelay.autocompleteItemsAsync({
+       origin: this.formOrigin,
+       scenarioName,
+       hasInput: !!searchString.length,
+     });
++#endif
++
+     const smartFormFillPromise =
+       lazy.SmartFormFillAutocomplete?.autocompleteItemsAsync({
+         browsingContext: this.browsingContext,
+@@ -131,13 +139,26 @@ export class FormHistoryParent extends JSWindowActorParent {
+         inputType,
+       }) ?? [];
+ 
+-    const [formHistoryEntries, relayEntries, smartFormFillEntries] =
++    const [
++      formHistoryEntries,
++#ifdef MOZ_FIREFOX_RELAY
++      relayEntries,
++#endif
++      smartFormFillEntries,
++    ] =
+       await Promise.all([
+         formHistoryPromise,
++#ifdef MOZ_FIREFOX_RELAY
+         relayPromise,
++#endif
+         smartFormFillPromise,
+       ]);
+-    const externalEntries = [...relayEntries, ...smartFormFillEntries];
++    const externalEntries = [
++#ifdef MOZ_FIREFOX_RELAY
++      ...relayEntries,
++#endif
++      ...smartFormFillEntries,
++    ];
+ 
+     this.previousSearchString = searchString;
+     this.previousSearchResult = formHistoryEntries;
+@@ -145,7 +166,7 @@ export class FormHistoryParent extends JSWindowActorParent {
+     return { formHistoryEntries, externalEntries };
+   }
+ 
+-  #onRemoveEntry({ inputName, value, guid }) {
++#literal   #onRemoveEntry({ inputName, value, guid }) {
+     // Removals must be scoped to a specific, allowed fieldname so the
+     // fieldname always constrains the query.
+     if (!inputName || !lazy.FormHistory.isAllowedFieldname(inputName)) {
+@@ -173,7 +194,7 @@ export class FormHistoryParent extends JSWindowActorParent {
+     }
+   }
+ 
+-  #repopulateAutocompletePopup() {
++#literal   #repopulateAutocompletePopup() {
+     if (!this.manager || this.manager.isClosed) {
+       return;
+     }
+@@ -182,7 +203,13 @@ export class FormHistoryParent extends JSWindowActorParent {
+   }
+ 
+   async searchAutoCompleteEntries(searchString, data) {
+-    const { inputName, inputType, scenarioName } = data;
++    const {
++      inputName,
++      inputType,
++#ifdef MOZ_FIREFOX_RELAY
++      scenarioName,
++#endif
++    } = data;
+     const params = {
+       fieldname: inputName,
+     };
+@@ -190,7 +217,9 @@ export class FormHistoryParent extends JSWindowActorParent {
+       searchString,
+       params,
+       inputType,
++#ifdef MOZ_FIREFOX_RELAY
+       scenarioName,
++#endif
+     });
+   }
+ 
+diff --git a/toolkit/components/satchel/moz.build b/toolkit/components/satchel/moz.build
+index 7ceaaa6..898b0f6 100644
+--- a/toolkit/components/satchel/moz.build
++++ b/toolkit/components/satchel/moz.build
+@@ -35,11 +35,7 @@ EXTRA_JS_MODULES += [
+     "FormHistory.sys.mjs",
+     "FormHistoryAutoComplete.sys.mjs",
+     "FormHistoryStartup.sys.mjs",
+-    "FormScenarios.sys.mjs",
+-    "integrations/FirefoxRelay.sys.mjs",
+-    "integrations/FirefoxRelayUtils.sys.mjs",
+     "integrations/WebAuthnFeature.sys.mjs",
+-    "SignUpFormRuleset.sys.mjs",
+ ]
+ 
+ XPCOM_MANIFESTS += [
+@@ -55,12 +51,22 @@ include("/ipc/chromium/chromium-config.mozbuild")
+ FINAL_TARGET_FILES.actors += [
+     "FormHandlerChild.sys.mjs",
+     "FormHandlerParent.sys.mjs",
+-    "FormHistoryChild.sys.mjs",
+-    "FormHistoryParent.sys.mjs",
+ ]
+ 
++FINAL_TARGET_PP_FILES.actors += ["FormHistoryChild.sys.mjs"]
++
++FINAL_TARGET_PP_FILES.actors += ["FormHistoryParent.sys.mjs"]
++
+ FINAL_LIBRARY = "xul"
+ 
+ SOURCE_HEADERS += [
+     "nsFormFillController.h",
+ ]
++
++if CONFIG["MOZ_FIREFOX_RELAY"]:
++    EXTRA_JS_MODULES += [
++        "FormScenarios.sys.mjs",
++        "integrations/FirefoxRelay.sys.mjs",
++        "integrations/FirefoxRelayUtils.sys.mjs",
++        "SignUpFormRuleset.sys.mjs",
++    ]
+diff --git a/toolkit/components/satchel/test/unit/xpcshell.toml b/toolkit/components/satchel/test/unit/xpcshell.toml
+index bd91b78..cb86992 100644
+--- a/toolkit/components/satchel/test/unit/xpcshell.toml
++++ b/toolkit/components/satchel/test/unit/xpcshell.toml
+@@ -43,5 +43,6 @@ run-if = [
+ ["test_history_sources.js"]
+ 
+ ["test_isOriginInList.js"]
++skip-if = ["!firefox_relay"]
+ 
+ ["test_notify.js"]
 diff --git a/toolkit/components/telemetry/app/TelemetryEnvironment.sys.mjs b/toolkit/components/telemetry/app/TelemetryEnvironment.sys.mjs
-index 7212ace..318f6b4 100644
+index 7212ace..b716567 100644
 --- a/toolkit/components/telemetry/app/TelemetryEnvironment.sys.mjs
 +++ b/toolkit/components/telemetry/app/TelemetryEnvironment.sys.mjs
-@@ -1474,6 +1474,9 @@ EnvironmentCache.prototype = {
+@@ -357,7 +357,9 @@ const DEFAULT_ENVIRONMENT_PREFS = new Map([
+   ["signon.autofillForms", { what: RECORD_PREF_VALUE }],
+   ["signon.generation.enabled", { what: RECORD_PREF_VALUE }],
+   ["signon.rememberSignons", { what: RECORD_PREF_VALUE }],
+-  ["signon.firefoxRelay.feature", { what: RECORD_PREF_VALUE }],
++  ...(AppConstants.MOZ_FIREFOX_RELAY
++    ? [["signon.firefoxRelay.feature", { what: RECORD_PREF_VALUE }]]
++    : []),
+   [
+     "widget.content.gtk-high-contrast.enabled",
+     { what: RECORD_DEFAULTPREF_VALUE },
+@@ -1474,6 +1476,9 @@ EnvironmentCache.prototype = {
    },
  
    async _updateServicesInfo() {
@@ -19580,10 +21666,10 @@ index 4b6ed27..4ba7bf4 100644
    JSWINDOWACTORS.ColorPicker = {
      parent: {
 diff --git a/toolkit/modules/AppConstants.sys.mjs b/toolkit/modules/AppConstants.sys.mjs
-index 22d75f0..1aae9ca 100644
+index 22d75f0..42b8804 100644
 --- a/toolkit/modules/AppConstants.sys.mjs
 +++ b/toolkit/modules/AppConstants.sys.mjs
-@@ -38,6 +38,47 @@ export var AppConstants = Object.freeze({
+@@ -38,6 +38,49 @@ export var AppConstants = Object.freeze({
  
    MOZ_DEV_EDITION: @MOZ_DEV_EDITION_BOOL@,
  
@@ -19622,6 +21708,8 @@ index 22d75f0..1aae9ca 100644
 +
 +  MOZ_FXA: @MOZ_FXA_BOOL@,
 +
++  MOZ_FIREFOX_RELAY: @MOZ_FIREFOX_RELAY_BOOL@,
++
 +  MOZ_UITOUR: @MOZ_UITOUR_BOOL@,
 +
 +  MOZ_PAGEDATA: @MOZ_PAGEDATA_BOOL@,
@@ -19631,6 +21719,48 @@ index 22d75f0..1aae9ca 100644
    MOZ_SERVICES_SYNC: @MOZ_SERVICES_SYNC_BOOL@,
  
    MOZ_DATA_REPORTING: @MOZ_DATA_REPORTING_BOOL@,
+diff --git a/toolkit/modules/BrowserUtils.sys.mjs b/toolkit/modules/BrowserUtils.sys.mjs
+index 9de1144..b187f3c 100644
+--- a/toolkit/modules/BrowserUtils.sys.mjs
++++ b/toolkit/modules/BrowserUtils.sys.mjs
+@@ -932,7 +932,10 @@ export var BrowserUtils = {
+   PromoType: {
+     DEFAULT: 0, // invalid
+     VPN: 1,
++#ifdef MOZ_FIREFOX_RELAY
+     RELAY: 2,
++#endif
++
+     PIN: 4,
+   },
+ 
+@@ -955,7 +958,9 @@ export var BrowserUtils = {
+     switch (promoType) {
+       case this.PromoType.VPN:
+       case this.PromoType.PIN:
++#ifdef MOZ_FIREFOX_RELAY
+       case this.PromoType.RELAY:
++#endif
+         break;
+       default:
+         throw new Error("Unknown promo type: ", promoType);
+@@ -1056,6 +1061,7 @@ let PromoInfo = {
+     lazyStringSetPrefs: {},
+     illegalRegions: [],
+   },
++#ifdef MOZ_FIREFOX_RELAY
+   [BrowserUtils.PromoType.RELAY]: {
+     enabledPref: "browser.promo.relay.enabled",
+     lazyStringSetPrefs: {},
+@@ -1074,6 +1080,8 @@ let PromoInfo = {
+         "identity.sync.tokenserver.uri",
+       ].every(pref => !Services.prefs.prefHasUserValue(pref)),
+   },
++#endif
++
+ };
+ 
+ /*
 diff --git a/toolkit/modules/Troubleshoot.sys.mjs b/toolkit/modules/Troubleshoot.sys.mjs
 index 1105ca1..8bcd08f 100644
 --- a/toolkit/modules/Troubleshoot.sys.mjs
@@ -19691,10 +21821,10 @@ index 2fd575c..4bb1bc4 100644
 +  content/global/ml/StopWords.sys.mjs (../components/ml/content/nlp/StopWords.sys.mjs)
 +#endif
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 399188a..de3feb0 100644
+index 399188a..e1c044f 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
-@@ -150,7 +150,6 @@ with Files("docs/**"):
+@@ -150,13 +150,11 @@ with Files("docs/**"):
  
  EXTRA_JS_MODULES += [
      "AboutPagesUtils.sys.mjs",
@@ -19702,7 +21832,13 @@ index 399188a..de3feb0 100644
      "AppMenuNotifications.sys.mjs",
      "AppServicesTracing.sys.mjs",
      "AsyncPrefs.sys.mjs",
-@@ -211,7 +210,6 @@ EXTRA_JS_MODULES += [
+     "BinarySearch.sys.mjs",
+     "BrowserTelemetryUtils.sys.mjs",
+-    "BrowserUtils.sys.mjs",
+     "CanonicalJSON.sys.mjs",
+     "CertUtils.sys.mjs",
+     "Color.sys.mjs",
+@@ -211,7 +209,6 @@ EXTRA_JS_MODULES += [
      "Sqlite.sys.mjs",
      "SubDialog.sys.mjs",
      "Timer.sys.mjs",
@@ -19710,7 +21846,16 @@ index 399188a..de3feb0 100644
      "UpdateUtils.sys.mjs",
      "URLKeywordAnalyzer.sys.mjs",
      "URLKeywordStopWords.sys.mjs",
-@@ -254,7 +252,9 @@ else:
+@@ -219,6 +216,8 @@ EXTRA_JS_MODULES += [
+     "WebChannel.sys.mjs",
+ ]
+ 
++EXTRA_PP_JS_MODULES += ["BrowserUtils.sys.mjs"]
++
+ MOZ_SRC_FILES += [
+     "ColorPickerPanel.sys.mjs",
+     "DateTimePickerPanel.sys.mjs",
+@@ -254,7 +253,9 @@ else:
      DEFINES["HAVE_SHELL_SERVICE_BOOL"] = "false"
  
  EXTRA_PP_JS_MODULES += [
@@ -19720,7 +21865,7 @@ index 399188a..de3feb0 100644
  ]
  # `AppConstants.sys.mjs` does `#include @TOPOBJDIR@/source-repo.h` and
  # `#include @TOPOBJDIR@/buildid.h`. The preprocessor opens those at
-@@ -331,6 +331,14 @@ for var in (
+@@ -331,6 +332,15 @@ for var in (
      "MOZILLA_OFFICIAL",
      "MOZ_OFFICIAL_BRANDING",
      "MOZ_DEV_EDITION",
@@ -19729,17 +21874,39 @@ index 399188a..de3feb0 100644
 +    "MOZ_ML",
 +    "MOZ_PDFJS",
 +    "MOZ_FXA",
++    "MOZ_FIREFOX_RELAY",
 +    "MOZ_UITOUR",
 +    "MOZ_PAGEDATA",
 +    "MOZ_REFERRALS",
      "MOZ_SERVICES_SYNC",
      "MOZ_DATA_REPORTING",
      "MOZ_SANDBOX",
+diff --git a/toolkit/modules/tests/xpcshell/test_BrowserUtils.js b/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
+index 6c2e747..14214e9 100644
+--- a/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
++++ b/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
+@@ -154,7 +154,7 @@ add_task(async function test_shouldShowPinPromo() {
+   Services.prefs.clearUserBranch("browser.promo.pin");
+ });
+ 
+-add_task(async function test_shouldShowRelayPromo() {
++add_task({ skip_if: () => !AppConstants.MOZ_FIREFOX_RELAY }, async function test_shouldShowRelayPromo() {
+   // This test assumes by default no uri is configured.
+   Preferences.set("identity.fxaccounts.autoconfig.uri", "");
+   Assert.ok(BrowserUtils.shouldShowPromo(BrowserUtils.PromoType.RELAY));
+@@ -177,6 +177,7 @@ add_task(async function test_shouldShowRelayPromo() {
+   Preferences.reset("identity.fxaccounts.autoconfig.uri");
+ });
+ 
++
+ add_task(function test_getShareableURL() {
+   // Some test suites, specifically android, don't have this setup properly -- so we add it manually
+   if (!Preferences.get("services.sync.engine.tabs.filteredSchemes")) {
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
-index ad629b0..f9f191b 100644
+index ad629b0..eb299ca 100644
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
-@@ -2,6 +2,33 @@
+@@ -2,6 +2,38 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -19770,10 +21937,15 @@ index ad629b0..f9f191b 100644
 +set_config("MOZ_PDFJS", moz_pdfjs)
 +set_define("MOZ_PDFJS", True, when=moz_pdfjs)
 +
++option("--disable-firefox-relay", help="Do not build Firefox Relay email masks")
++moz_firefox_relay = depends("--enable-firefox-relay")(lambda value: bool(value))
++set_config("MOZ_FIREFOX_RELAY", moz_firefox_relay)
++set_define("MOZ_FIREFOX_RELAY", True, when=moz_firefox_relay)
++
  # App-specific project settings
  
  
-@@ -1144,14 +1171,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
+@@ -1144,14 +1176,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
      return is_android and not debug and not is_nightly
  
  
@@ -19795,7 +21967,7 @@ index ad629b0..f9f191b 100644
  
  
  @depends(toolkit)
-@@ -4602,7 +4629,7 @@ def onnxruntime_task_name(target):
+@@ -4602,7 +4634,7 @@ def onnxruntime_task_name(target):
      return f"onnxruntime-{target}"
  
  
@@ -19804,7 +21976,7 @@ index ad629b0..f9f191b 100644
      option(
          "--with-onnx-runtime",
          nargs="?",
-@@ -4650,7 +4677,7 @@ with only_when(~artifact_builds):
+@@ -4650,7 +4682,7 @@ with only_when(~artifact_builds):
      set_config("ONNX_RUNTIME", onnx_runtime_path)
      set_define("ONNX_RUNTIME", onnx_runtime_path)
  
