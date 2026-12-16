@@ -15,6 +15,7 @@ ac_add_options --disable-legacy-profile-creation
 ac_add_options --disable-ml
 ac_add_options --disable-newtab
 ac_add_options --disable-quicksuggest
+ac_add_options --disable-form-autofill
 ac_add_options --disable-places-library
 ac_add_options --disable-normandy
 ac_add_options --disable-pagedata
