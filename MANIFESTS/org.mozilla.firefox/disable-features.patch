@@ -266,7 +266,7 @@ index 04f4e98..f7d4071 100644
 +
 +FINAL_TARGET_PP_FILES.actors += ["AboutReaderParent.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index aa07213..9df2fa7 100644
+index aa07213..248294a 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
 @@ -41,9 +41,12 @@ pref("extensions.getAddons.get.url", "https://services.addons.mozilla.org/api/v4
@@ -323,7 +323,17 @@ index aa07213..9df2fa7 100644
  // This controls whether the button is automatically shown/hidden depending
  // on whether there are downloads to show.
  pref("browser.download.autohideButton", true);
-@@ -1667,7 +1673,6 @@ pref("places.loglevel", "Error");
+@@ -1538,7 +1544,9 @@ pref("accessibility.typeaheadfind.flashBar", 1);
+ // Whether we had to hide the "Firefox Labs" section because it would be empty.
+ pref("browser.preferences.experimental.hidden", false);
+ // Whether we show the "More from Mozilla" section.
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.preferences.moreFromMozilla", true);
++#endif
+ // Whether we show the "AI Controls" pane.
+ pref("browser.preferences.aiControls", true);
+ // Whether to show unavailable AI controls regardless of region/locale
+@@ -1667,7 +1675,6 @@ pref("places.loglevel", "Error");
  // Whether or not diacritics must match in history text searches.
  pref("places.search.matchDiacritics", false);
  
@@ -331,7 +341,7 @@ index aa07213..9df2fa7 100644
  // Enables alternative frecency calculation for origins.
  pref("places.frecency.origins.alternative.featureGate", false);
  
-@@ -2364,7 +2369,7 @@ pref("sidebar.expandOnHover", true);
+@@ -2364,7 +2371,7 @@ pref("sidebar.expandOnHover", true);
  pref("sidebar.old-sidebar.has-used", false);
  pref("sidebar.new-sidebar.has-used", false);
  pref("sidebar.history.sortOption", "date");
@@ -340,7 +350,7 @@ index aa07213..9df2fa7 100644
  pref("sidebar.updatedBookmarks.enabled", true);
  #else
  pref("sidebar.updatedBookmarks.enabled", false);
-@@ -2506,7 +2511,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
+@@ -2506,7 +2513,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
  pref("browser.smartwindow.agent.expiry.noMatchDays", 60);
  pref("browser.smartwindow.agent.expiry.maxAgeDays", 90);
  
@@ -348,7 +358,7 @@ index aa07213..9df2fa7 100644
  // Smart Window: Exa search endpoint, used by the search_the_web agentic flow (bug 2037948)
  pref("browser.smartwindow.searchQuery.endpointURL", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1/search");
  pref("browser.smartwindow.searchQuery.apiKey", "");
-@@ -3169,7 +3173,9 @@ pref("app.normandy.onsync_skew_sec", 600);
+@@ -3169,7 +3175,9 @@ pref("app.normandy.onsync_skew_sec", 600);
  #endif
  
  // Enable personalized extension recommendations
@@ -358,7 +368,7 @@ index aa07213..9df2fa7 100644
  
  pref("browser.engagement.recent_visited_origins.expiry", 86400); // 24 * 60 * 60 (24 hours in seconds)
  pref("browser.engagement.downloads-button.has-used", false);
-@@ -3941,3 +3947,51 @@ pref("distribution.mozillaonline.ignore", true);
+@@ -3941,3 +3949,50 @@ pref("distribution.mozillaonline.ignore", true);
  #ifdef XP_MACOSX
    pref("browser.macAppMenu.setAsDefaultShown", false);
  #endif
@@ -375,7 +385,6 @@ index aa07213..9df2fa7 100644
 +pref("pref.privacy.disable_button.view_passwords", true, locked);
 +
 +// Promotions and remote recommendations.
-+pref("browser.preferences.moreFromMozilla", false, locked);
 +pref("browser.topsites.contile.enabled", false, locked);
 +pref("browser.topsites.useRemoteSetting", false, locked);
 +pref("browser.newtabpage.activity-stream.default.sites", "", locked);
@@ -3310,7 +3319,7 @@ index fc021e4..428ba2c 100644
    content/browser/asrouter/assets/hnt-center-animated-no-loop.svg        (content/assets/hnt-center-animated-no-loop.svg)
 +#endif
 diff --git a/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs b/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
-index fcae9ae..edc4667 100644
+index fcae9ae..c6c8ecd 100644
 --- a/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
 +++ b/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
 @@ -49,6 +49,13 @@ const { FirefoxRelay, RELAY_PROFILE_CACHE_INTERVAL } =
@@ -3455,8 +3464,8 @@ index fcae9ae..edc4667 100644
      return getAutofillRecords({ collectionName: "creditCards" });
    },
 +#endif
- 
 +
+ 
 +#ifdef MOZ_FORM_AUTOFILL
    get addressesSaved() {
      return getAutofillRecords({ collectionName: "addresses" });
@@ -3537,18 +3546,6 @@ index fcae9ae..edc4667 100644
        "in findMatchingMessage, sortedMessages = ",
        sortedMessages
      );
-@@ -2201,7 +2245,10 @@ export const ASRouterTargeting = {
-  */
- export const WebPushTargeting = {
-   async init() {
--    if (!Services.prefs.getBoolPref("dom.push.enabled", false)) {
-+    if (
-+      !Services.prefs.getBoolPref("nimbus.enabled", true) ||
-+      !Services.prefs.getBoolPref("dom.push.enabled", false)
-+    ) {
-       return;
-     }
-     try {
 diff --git a/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs b/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
 index c494008..02a08c8 100644
 --- a/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
@@ -4387,7 +4384,7 @@ index d3546b5..793aa8f 100644
 +    "DownloadsCommon.sys.mjs",
 +]
 diff --git a/browser/components/enterprisepolicies/Policies.sys.mjs b/browser/components/enterprisepolicies/Policies.sys.mjs
-index 65602a3..b10502e 100644
+index 65602a3..13a11d2 100644
 --- a/browser/components/enterprisepolicies/Policies.sys.mjs
 +++ b/browser/components/enterprisepolicies/Policies.sys.mjs
 @@ -30,7 +30,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -4563,6 +4560,22 @@ index 65602a3..b10502e 100644
  
    RequestedLocales: {
      onBeforeAddons(manager, param) {
+@@ -3921,6 +3956,7 @@ export var Policies = {
+           param.Locked
+         );
+       }
++#ifdef MOZ_MORE_FROM_MOZILLA
+       if ("MoreFromMozilla" in param) {
+         lazy.PoliciesUtils.setDefaultPref(
+           "browser.preferences.moreFromMozilla",
+@@ -3928,6 +3964,7 @@ export var Policies = {
+           param.Locked
+         );
+       }
++#endif
+       if ("FirefoxLabs" in param && !param.FirefoxLabs) {
+         manager.disallowFeature("FirefoxLabs");
+       }
 diff --git a/browser/components/enterprisepolicies/moz.build b/browser/components/enterprisepolicies/moz.build
 index 07e861b..80c82db 100644
 --- a/browser/components/enterprisepolicies/moz.build
@@ -4593,7 +4606,7 @@ index ddf54b4..058fb01 100644
 +
 +EXTRA_PP_JS_MODULES.policies += ["policies-schema.json"]
 diff --git a/browser/components/enterprisepolicies/schemas/policies-schema.json b/browser/components/enterprisepolicies/schemas/policies-schema.json
-index bda1e73..f54dbef 100644
+index bda1e73..263f17c 100644
 --- a/browser/components/enterprisepolicies/schemas/policies-schema.json
 +++ b/browser/components/enterprisepolicies/schemas/policies-schema.json
 @@ -422,6 +422,7 @@
@@ -4701,6 +4714,28 @@ index bda1e73..f54dbef 100644
      "RequestedLocales": {
        "type": ["string", "array"],
        "x-category": "Miscellaneous",
+@@ -4344,7 +4358,9 @@
+           "FeatureRecommendations": false,
+           "UrlbarInterventions": false,
+           "SkipOnboarding": true,
++#ifdef MOZ_MORE_FROM_MOZILLA
+           "MoreFromMozilla": true,
++#endif
+           "FirefoxLabs": false,
+           "Locked": true
+         }
+@@ -4365,9 +4381,11 @@
+         "SkipOnboarding": {
+           "type": "boolean"
+         },
++#ifdef MOZ_MORE_FROM_MOZILLA
+         "MoreFromMozilla": {
+           "type": "boolean"
+         },
++#endif
+         "FirefoxLabs": {
+           "type": "boolean"
+         },
 diff --git a/browser/components/extensions/jar.mn b/browser/components/extensions/jar.mn
 index f4f14be..a9700db 100644
 --- a/browser/components/extensions/jar.mn
@@ -6851,20 +6886,30 @@ index 72a83f3..dfc35c1 100644
 +
  Services.obs.notifyObservers(window, "passwordsAutofill-pane-loaded");
 diff --git a/browser/components/preferences/config/permissions-data.mjs b/browser/components/preferences/config/permissions-data.mjs
-index 375f4f0..cc677cf 100644
+index 375f4f0..3d2a89a 100644
 --- a/browser/components/preferences/config/permissions-data.mjs
 +++ b/browser/components/preferences/config/permissions-data.mjs
-@@ -41,7 +41,9 @@ export const PRIVACY_SEGMENTATION_PREF =
+@@ -41,8 +41,12 @@ export const PRIVACY_SEGMENTATION_PREF =
  const BACKUP_ENABLED_ON_PROFILES_PREF_NAME =
    "browser.backup.enabled_on.profiles";
  const PREF_UPLOAD_ENABLED = "datareporting.healthreport.uploadEnabled";
 +#ifdef MOZ_ADDON_RECOMMENDATIONS
  const PREF_ADDON_RECOMMENDATIONS_ENABLED = "browser.discovery.enabled";
 +#endif
++#ifdef MOZ_NORMANDY
  const PREF_NORMANDY_ENABLED = "app.normandy.enabled";
++#endif
  const PREF_OPT_OUT_STUDIES_ENABLED = "app.shield.optoutstudies.enabled";
  
-@@ -71,7 +73,9 @@ Preferences.addAll([
+ Preferences.addAll([
+@@ -66,12 +70,16 @@ Preferences.addAll([
+   // Data Choices tab
+   { id: "browser.crashReports.unsubmittedCheck.autoSubmit2", type: "bool" },
+ 
++#ifdef MOZ_NORMANDY
+   { id: PREF_NORMANDY_ENABLED, type: "bool" },
++#endif
+   { id: "nimbus.rollouts.enabled", type: "bool" },
  
    // Preference instances for prefs that we need to monitor while the page is open.
    { id: PREF_OPT_OUT_STUDIES_ENABLED, type: "bool" },
@@ -6874,7 +6919,7 @@ index 375f4f0..cc677cf 100644
    { id: PREF_UPLOAD_ENABLED, type: "bool" },
    { id: "datareporting.usage.uploadEnabled", type: "bool" },
  ]);
-@@ -384,6 +388,7 @@ Preferences.addSetting({
+@@ -384,6 +392,7 @@ Preferences.addSetting({
      };
    },
  });
@@ -6882,15 +6927,80 @@ index 375f4f0..cc677cf 100644
  Preferences.addSetting({
    id: "addonRecommendationEnabled",
    pref: PREF_ADDON_RECOMMENDATIONS_ENABLED,
-@@ -393,6 +398,7 @@ Preferences.addSetting({
+@@ -393,60 +402,33 @@ Preferences.addSetting({
      return value && deps.submitHealthReportBox.pref.value;
    },
  });
 +#endif
++#ifdef MOZ_NORMANDY
  Preferences.addSetting({
    id: "normandyEnabled",
    pref: PREF_NORMANDY_ENABLED,
-@@ -471,7 +477,9 @@ Preferences.addSetting(
+ });
++#endif
+ 
+ Preferences.addSetting({
+   id: "optOutStudiesEnabled",
+-  visible: () => lazy.AppConstants.MOZ_NORMANDY,
+   pref: PREF_OPT_OUT_STUDIES_ENABLED,
+-  deps: ["submitHealthReportBox", "normandyEnabled"],
+-  disabled: ({ submitHealthReportBox, normandyEnabled }) => {
+-    /**
+-    *  The checkbox should be disabled if any of the below are true. This
+-    prevents the user from changing the value in the box.
+-    * 2. telemetry upload is disabled
+-    * 3. Normandy is disabled
+-    */
+-    const allowedByPolicy = Services.policies.isAllowed("Shield");
+-    return (
+-      !allowedByPolicy || !submitHealthReportBox.value || !normandyEnabled.value
+-    );
+-  },
+-  get: (value, { submitHealthReportBox, normandyEnabled }) => {
+-    /**
+-     * The checkbox should match the value of the preference only if all the below are true:
+-     *
+-     * 1. the policy allows Shield
+-     * 2. telemetry upload is enabled
+-     * 3. Normandy is enabled
+-     *
+-     * Otherwise, the checkbox should remain unchecked. This
+-     * is because in these situations, Shield studies are always disabled, and
+-     * so showing a checkbox would be confusing.
+-     */
+-    const allowedByPolicy = Services.policies.isAllowed("Shield");
+-
+-    if (
+-      !allowedByPolicy ||
+-      !submitHealthReportBox.value ||
+-      !normandyEnabled.value
+-    ) {
+-      return false;
+-    }
+-    return value;
+-  },
++  deps: ["submitHealthReportBox"],
++  disabled: ({ submitHealthReportBox }) =>
++    !Services.policies.isAllowed("Shield") || !submitHealthReportBox.value,
++  get: (value, { submitHealthReportBox }) =>
++    value &&
++    Services.policies.isAllowed("Shield") &&
++    submitHealthReportBox.value,
+ });
+ Preferences.addSetting({
+   id: "viewShieldStudies",
++  visible: () => lazy.AppConstants.MOZ_NORMANDY,
+ });
+ Preferences.addSetting({
+   id: "enableNimbusRollouts",
+   pref: "nimbus.rollouts.enabled",
+-  visible: () =>
+-    lazy.AppConstants.MOZ_DATA_REPORTING && lazy.AppConstants.MOZ_NORMANDY,
++  visible: () => lazy.AppConstants.MOZ_DATA_REPORTING,
+   disabled: () => !Services.policies.isAllowed("NimbusRollouts"),
+   get: value => {
+     if (!Services.policies.isAllowed("NimbusRollouts")) {
+@@ -471,7 +453,9 @@ Preferences.addSetting(
      id: "backup-multi-profile-warning-message-bar",
      _originalStateOfDataCollectionPrefs: new Map(),
      deps: [
@@ -6900,7 +7010,7 @@ index 375f4f0..cc677cf 100644
        "optOutStudiesEnabled",
        "submitHealthReportBox",
        "submitUsagePingBox",
-@@ -819,11 +827,13 @@ SettingGroupManager.registerGroups({
+@@ -819,17 +803,20 @@ SettingGroupManager.registerGroups({
              supportPage: "technical-and-interaction-data",
              subcategory: "reports",
              items: [
@@ -6914,6 +7024,13 @@ index 375f4f0..cc677cf 100644
                {
                  id: "optOutStudiesEnabled",
                  l10nId: "data-collection-run-studies",
+                 items: [
+                   {
+                     id: "viewShieldStudies",
++  visible: () => lazy.AppConstants.MOZ_NORMANDY,
+                     control: "moz-box-link",
+                     l10nId: "data-collection-studies-link",
+                     controlAttrs: {
 diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
 index bdcbd11..9e31a2f 100644
 --- a/browser/components/preferences/config/privacy.mjs
@@ -7465,10 +7582,10 @@ index 57dad70..0818237 100644
     content/browser/preferences/dialogs/vpnSiteRule.css
 +#endif
 diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
-index 9eb310a..091f11c 100644
+index 9eb310a..dd66a59 100644
 --- a/browser/components/preferences/jar.mn
 +++ b/browser/components/preferences/jar.mn
-@@ -3,18 +3,24 @@
+@@ -3,20 +3,30 @@
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
  browser.jar:
@@ -7487,15 +7604,21 @@ index 9eb310a..091f11c 100644
 +#ifdef MOZ_FXA
     content/browser/preferences/sync.js
 +#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
     content/browser/preferences/moreFromMozilla.js
++#endif
 +#ifdef MOZ_FXA
     content/browser/preferences/fxaPairDevice.xhtml
     content/browser/preferences/fxaPairDevice.js
 +#endif
     content/browser/preferences/findInPage.js
++#ifdef MOZ_MORE_FROM_MOZILLA
     content/browser/preferences/more-from-mozilla-qr-code-simple.svg
++#endif
     content/browser/preferences/browser-layout-horizontal.svg
-@@ -24,32 +30,43 @@ browser.jar:
+    content/browser/preferences/browser-layout-vertical.svg
+    content/browser/preferences/web-appearance-dark.svg
+@@ -24,32 +34,45 @@ browser.jar:
     content/browser/preferences/etp-toggle-promo.svg
     content/browser/preferences/etp-advanced-banner.svg
     content/browser/preferences/spell-check-promo.svg
@@ -7517,7 +7640,9 @@ index 9eb310a..091f11c 100644
     content/browser/preferences/config/aiFeatures.mjs                    (config/aiFeatures.mjs)
 +#endif
     content/browser/preferences/config/firefoxLabs.mjs                   (config/firefoxLabs.mjs)
++#ifdef MOZ_MORE_FROM_MOZILLA
     content/browser/preferences/config/moreFromMozilla.mjs               (config/moreFromMozilla.mjs)
++#endif
     content/browser/preferences/config/default-browser.mjs               (config/default-browser.mjs)
     content/browser/preferences/config/downloads.mjs                     (config/downloads.mjs)
 -   content/browser/preferences/config/passwords-autofill.mjs            (config/passwords-autofill.mjs)
@@ -7545,7 +7670,7 @@ index 9eb310a..091f11c 100644
     content/browser/preferences/config/SettingGroupManager.mjs           (config/SettingGroupManager.mjs)
     content/browser/preferences/config/SettingPaneManager.mjs            (config/SettingPaneManager.mjs)
     content/browser/preferences/widgets/browser-language-restart-message.mjs          (widgets/browser-language-restart-message/browser-language-restart-message.mjs)
-@@ -68,9 +85,11 @@ browser.jar:
+@@ -68,9 +91,11 @@ browser.jar:
     content/browser/preferences/widgets/setting-pane.css                 (widgets/setting-pane/setting-pane.css)
     content/browser/preferences/widgets/security-privacy-card.mjs        (widgets/security-privacy/security-privacy-card/security-privacy-card.mjs)
     content/browser/preferences/widgets/security-privacy-card.css        (widgets/security-privacy/security-privacy-card/security-privacy-card.css)
@@ -7789,11 +7914,30 @@ index 646e78a..adb2c0b 100644
  <html:template xmlns="http://www.w3.org/1999/xhtml" id="template-paneMoreFromMozilla">
    <div id="moreFromMozillaCategory-header"
      class="subcategory"
+diff --git a/browser/components/preferences/moz.build b/browser/components/preferences/moz.build
+index 2546003..d71cfa0 100644
+--- a/browser/components/preferences/moz.build
++++ b/browser/components/preferences/moz.build
+@@ -14,7 +14,6 @@ BROWSER_CHROME_MANIFESTS += [
+     "tests/experimental_features/browser.toml",
+     "tests/home/browser.toml",
+     "tests/languages/browser.toml",
+-    "tests/moreFromMozilla/browser.toml",
+     "tests/networking/browser.toml",
+     "tests/performance/browser.toml",
+     "tests/permissions/browser.toml",
+@@ -41,3 +40,6 @@ JAR_MANIFESTS += ["jar.mn"]
+ 
+ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "Settings UI")
++
++if CONFIG["MOZ_MORE_FROM_MOZILLA"]:
++    BROWSER_CHROME_MANIFESTS += ["tests/moreFromMozilla/browser.toml"]
 diff --git a/browser/components/preferences/preferences.js b/browser/components/preferences/preferences.js
-index df1663c..94f8a05 100644
+index df1663c..6d284b7 100644
 --- a/browser/components/preferences/preferences.js
 +++ b/browser/components/preferences/preferences.js
-@@ -54,14 +54,24 @@ var { PrivateBrowsingUtils } = ChromeUtils.importESModule(
+@@ -54,14 +54,26 @@ var { PrivateBrowsingUtils } = ChromeUtils.importESModule(
    "resource://gre/modules/PrivateBrowsingUtils.sys.mjs"
  );
  
@@ -7815,24 +7959,29 @@ index df1663c..94f8a05 100644
  
 -var { FxAccounts, getFxAccountsSingleton } = ChromeUtils.importESModule(
 -  "resource://gre/modules/FxAccounts.sys.mjs"
++#ifdef MOZ_MORE_FROM_MOZILLA
 +XPCOMUtils.defineLazyScriptGetter(
 +  this,
 +  "gMoreFromMozillaPane",
 +  "chrome://browser/content/preferences/moreFromMozilla.js"
  );
 -var fxAccounts = getFxAccountsSingleton();
++#endif
  
  var TAB_SESSION_ID = crypto.randomUUID();
  
-@@ -247,13 +257,30 @@ var focusHistory = new FocusHistory();
+@@ -247,13 +259,33 @@ var focusHistory = new FocusHistory();
   */
  var gCurrentHistoryEntryId = null;
  
 +const PANE_FEATURES = Object.freeze({
++#ifdef MOZ_MORE_FROM_MOZILLA
 +  moreFromMozilla: Services.prefs.getBoolPref(
 +    "browser.preferences.moreFromMozilla",
 +    true
 +  ),
++#endif
++
 +  manageAddresses: AppConstants.MOZ_FORM_AUTOFILL,
 +  managePayments: AppConstants.MOZ_FORM_AUTOFILL,
 +  managePersonalInfo: AppConstants.MOZ_FORM_AUTOFILL,
@@ -7856,7 +8005,7 @@ index df1663c..94f8a05 100644
    about: {
      l10nId: "about-firefox-header",
      iconSrc: "chrome://browser/skin/sidebar/firefox.svg",
-@@ -287,6 +314,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -287,6 +319,7 @@ const CONFIG_PANES = Object.freeze({
      iconSrc: "chrome://global/skin/icons/eye.svg",
      visible: () => srdSectionPrefs.all,
    },
@@ -7864,7 +8013,7 @@ index df1663c..94f8a05 100644
    ai: {
      l10nId: "preferences-ai-controls-header3",
      iconSrc: "chrome://global/skin/icons/highlights.svg",
-@@ -295,6 +323,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -295,6 +328,7 @@ const CONFIG_PANES = Object.freeze({
      visible: () =>
        Services.prefs.getBoolPref("browser.preferences.aiControls", false),
    },
@@ -7872,7 +8021,7 @@ index df1663c..94f8a05 100644
    downloads: {
      l10nId: "pane-downloads3",
      iconSrc: "chrome://browser/skin/downloads/downloads.svg",
-@@ -353,7 +382,12 @@ const CONFIG_PANES = Object.freeze({
+@@ -353,7 +387,12 @@ const CONFIG_PANES = Object.freeze({
    home: {
      l10nId: "home-section",
      iconSrc: "chrome://browser/skin/home.svg",
@@ -7886,7 +8035,7 @@ index df1663c..94f8a05 100644
      module: "chrome://browser/content/preferences/config/home-startup.mjs",
    },
    languages: {
-@@ -362,7 +396,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -362,7 +401,7 @@ const CONFIG_PANES = Object.freeze({
      groupIds: [
        "browserLanguage",
        "websiteLanguage",
@@ -7895,7 +8044,7 @@ index df1663c..94f8a05 100644
        "spellCheck",
      ],
      module: "chrome://browser/content/preferences/config/languages.mjs",
-@@ -384,6 +418,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -384,6 +423,7 @@ const CONFIG_PANES = Object.freeze({
      module:
        "chrome://browser/content/preferences/config/passwords-autofill.mjs",
    },
@@ -7903,7 +8052,7 @@ index df1663c..94f8a05 100644
    manageMemories: {
      parent: "personalizeSmartWindow",
      l10nId: "ai-window-manage-memories-header",
-@@ -391,6 +426,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -391,6 +431,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/aiFeatures.mjs",
      supportPage: "smart-window-memories",
    },
@@ -7911,7 +8060,7 @@ index df1663c..94f8a05 100644
    managePayments: {
      parent: "passwordsAutofill",
      l10nId: "autofill-payment-methods-manage-payments-title",
-@@ -400,7 +436,8 @@ const CONFIG_PANES = Object.freeze({
+@@ -400,7 +441,8 @@ const CONFIG_PANES = Object.freeze({
        "chrome://browser/content/preferences/config/passwords-autofill.mjs",
    },
    profiles: {
@@ -7921,7 +8070,7 @@ index df1663c..94f8a05 100644
      l10nId: "preferences-profiles-group-header",
      groupIds: ["profilePane"],
    },
-@@ -425,6 +462,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -425,6 +467,7 @@ const CONFIG_PANES = Object.freeze({
          : [],
      module: "chrome://browser/content/preferences/config/notifications.mjs",
    },
@@ -7929,7 +8078,7 @@ index df1663c..94f8a05 100644
    personalizeSmartWindow: {
      parent: "ai",
      l10nId: "ai-window-personalize-header",
-@@ -433,10 +471,18 @@ const CONFIG_PANES = Object.freeze({
+@@ -433,10 +476,18 @@ const CONFIG_PANES = Object.freeze({
      groupIds: ["assistantDefaultGroup", "assistantModelGroup", "memoriesGroup"],
      module: "chrome://browser/content/preferences/config/aiFeatures.mjs",
    },
@@ -7949,7 +8098,7 @@ index df1663c..94f8a05 100644
      module:
        "chrome://browser/content/preferences/config/passwords-autofill.mjs",
      visible: () => srdSectionEnabled("passwordsAutofill"),
-@@ -448,11 +494,11 @@ const CONFIG_PANES = Object.freeze({
+@@ -448,11 +499,11 @@ const CONFIG_PANES = Object.freeze({
        "securityPrivacyStatus",
        "securityPrivacyWarnings",
        "etpStatus",
@@ -7963,7 +8112,7 @@ index df1663c..94f8a05 100644
        "connectionLink",
      ],
      module: "chrome://browser/content/preferences/config/privacy.mjs",
-@@ -471,6 +517,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -471,6 +522,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/search.mjs",
      replaces: "search",
    },
@@ -7971,7 +8120,7 @@ index df1663c..94f8a05 100644
    sync: {
      l10nId: "account-sync-section",
      iconSrc: "chrome://browser/skin/fxa/avatar-empty.svg",
-@@ -482,11 +529,12 @@ const CONFIG_PANES = Object.freeze({
+@@ -482,11 +534,13 @@ const CONFIG_PANES = Object.freeze({
        "importBrowserData",
        "profiles",
        "backup",
@@ -7982,10 +8131,20 @@ index df1663c..94f8a05 100644
      replaces: "sync",
    },
 +#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
    moreFromMozilla: {
      l10nId: "more-from-moz-page-header",
      iconSrc: "chrome://browser/skin/preferences/mozilla-16.svg",
-@@ -510,6 +558,7 @@ const CONFIG_PANES = Object.freeze({
+@@ -495,6 +549,8 @@ const CONFIG_PANES = Object.freeze({
+     visible: () => NimbusFeatures.moreFromMozilla.getVariable("enabled"),
+     replaces: "moreFromMozilla",
+   },
++#endif
++
+   tabsBrowsing: {
+     l10nId: "tabs-browsing-section",
+     groupIds: [
+@@ -510,6 +566,7 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/tabs-browsing.mjs",
      visible: () => srdSectionEnabled("tabsBrowsing"),
    },
@@ -7993,7 +8152,7 @@ index df1663c..94f8a05 100644
    translations: {
      parent: srdSectionEnabled("languages") ? "languages" : "general",
      l10nId: "settings-translations-subpage-header",
-@@ -521,19 +570,36 @@ const CONFIG_PANES = Object.freeze({
+@@ -521,19 +578,36 @@ const CONFIG_PANES = Object.freeze({
      module: "chrome://browser/content/preferences/config/translations.mjs",
      visible: () => srdSectionEnabled("translations"),
    },
@@ -8031,7 +8190,7 @@ index df1663c..94f8a05 100644
  
  var gLastCategory = { category: undefined, subcategory: undefined };
  const gXULDOMParser = new DOMParser();
-@@ -599,7 +665,7 @@ function init_all() {
+@@ -599,7 +673,7 @@ function init_all() {
    // immediately when recipes are expected to be available, before
    // firefoxLabs.mjs loads on first navigation. The module itself updates
    // this cache when features are (un)available.
@@ -8040,7 +8199,7 @@ index df1663c..94f8a05 100644
      document.getElementById("category-experimental").hidden =
        Services.prefs.getBoolPref(
          "browser.preferences.experimental.hidden",
-@@ -610,17 +676,29 @@ function init_all() {
+@@ -610,17 +684,29 @@ function init_all() {
    // The Sync category needs to be the last of the "real" categories
    // registered and initialized since many tests wait for the
    // "sync-pane-loaded" observer notification before starting the test.
@@ -8081,16 +8240,25 @@ index df1663c..94f8a05 100644
    }
    register_module("paneSearchResults", gSearchResultsPane);
    for (let [id, config] of Object.entries(CONFIG_PANES)) {
-@@ -652,7 +730,7 @@ function init_all() {
+@@ -652,7 +738,8 @@ function init_all() {
          module: "chrome://browser/content/preferences/config/browser-icon.mjs",
        });
      }
 -  } else {
++#ifdef MOZ_MORE_FROM_MOZILLA
 +  } else if (PANE_FEATURES.moreFromMozilla) {
      NimbusFeatures.moreFromMozilla.recordExposureEvent({ once: true });
      if (NimbusFeatures.moreFromMozilla.getVariable("enabled")) {
        document.getElementById("category-more-from-mozilla").hidden = false;
-@@ -760,10 +838,11 @@ async function gotoPref(
+@@ -660,6 +747,7 @@ function init_all() {
+         NimbusFeatures.moreFromMozilla.getVariable("template");
+       register_module("paneMoreFromMozilla", gMoreFromMozillaPane);
+     }
++#endif
+   }
+ 
+   gSearchResultsPane.init();
+@@ -760,10 +848,11 @@ async function gotoPref(
  ) {
    let redesignEnabled = srdSectionPrefs.all;
    let categories = document.getElementById("categories");
@@ -8105,10 +8273,10 @@ index df1663c..94f8a05 100644
    let category = aCategory || hash.substring(1) || kDefaultCategoryInternalName;
  
 diff --git a/browser/components/preferences/preferences.xhtml b/browser/components/preferences/preferences.xhtml
-index a91a2b0..8c49bfd 100644
+index a91a2b0..d61eb44 100644
 --- a/browser/components/preferences/preferences.xhtml
 +++ b/browser/components/preferences/preferences.xhtml
-@@ -38,7 +38,9 @@
+@@ -38,13 +38,17 @@
    <link rel="stylesheet" href="chrome://browser/content/preferences/widgets/setting-group.css" />
    <link rel="stylesheet" href="chrome://browser/content/preferences/widgets/setting-pane.css" />
    <link rel="stylesheet" href="chrome://browser/content/preferences/widgets/setting-control.css" />
@@ -8118,7 +8286,15 @@ index a91a2b0..8c49bfd 100644
  
    <link rel="localization" href="branding/brand.ftl"/>
    <link rel="localization" href="browser/browser.ftl"/>
-@@ -97,12 +99,16 @@
+     <!-- Used by fontbuilder.js -->
+   <link rel="localization" href="browser/preferences/fonts.ftl"/>
++#ifdef MOZ_MORE_FROM_MOZILLA
+   <link rel="localization" href="browser/preferences/moreFromMozilla.ftl"/>
++#endif
+   <link rel="localization" href="browser/preferences/preferences.ftl"/>
+   <link rel="localization" href="toolkit/branding/brandings.ftl"/>
+   <link rel="localization" href="toolkit/firefoxlabs/features.ftl"/>
+@@ -97,12 +101,16 @@
    <script type="module" src="chrome://browser/content/preferences/widgets/security-privacy-card.mjs"></script>
    <script type="module" src="chrome://global/content/elements/moz-input-color.mjs"></script>
    <script type="module" src="chrome://browser/content/usercontext/container-select.mjs"></script>
@@ -8135,7 +8311,7 @@ index a91a2b0..8c49bfd 100644
  </head>
  
  <html:body xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
-@@ -121,12 +127,14 @@
+@@ -121,12 +129,14 @@
          iconsrc="chrome://browser/skin/preferences/category-general.svg"
          data-l10n-id="pane-general-title">
        </html:moz-page-nav-button>
@@ -8150,7 +8326,7 @@ index a91a2b0..8c49bfd 100644
        <html:moz-page-nav-button id="category-home"
          view="paneHome"
          iconsrc="chrome://browser/skin/home.svg"
-@@ -173,11 +181,13 @@
+@@ -173,11 +183,13 @@
          iconsrc="chrome://browser/skin/translations.svg"
          data-l10n-id="pane-languages-title2">
        </html:moz-page-nav-button>
@@ -8164,7 +8340,20 @@ index a91a2b0..8c49bfd 100644
        <html:moz-page-nav-button id="category-permissions-data"
          view="panePermissionsData"
          iconsrc="chrome://browser/skin/permissions.svg"
-@@ -205,7 +215,9 @@
+@@ -194,18 +206,22 @@
+         iconsrc="chrome://browser/skin/sidebar/firefox.svg"
+         data-l10n-id="pane-about-firefox-title">
+       </html:moz-page-nav-button>
++#ifdef MOZ_MORE_FROM_MOZILLA
+       <html:moz-page-nav-button id="category-more-from-mozilla"
+         hidden="true"
+         view="paneMoreFromMozilla"
+         iconsrc="chrome://browser/skin/preferences/mozilla-16.svg"
+         data-l10n-id="more-from-moz-title2">
+       </html:moz-page-nav-button>
++#endif
+ 
+       <!-- Hidden sub-page entries (CSS display:none via .hidden-category).
             These keep gotoPref() routing working for sub-pages that are
             navigated to from within other panes. -->
        <html:moz-page-nav-button class="hidden-category" view="paneProfiles"/>
@@ -8174,16 +8363,19 @@ index a91a2b0..8c49bfd 100644
  
        <!-- Footer links -->
        <html:moz-page-nav-button id="addonsButton"
-@@ -255,7 +267,9 @@
+@@ -255,8 +271,12 @@
  #include main.inc.xhtml
  #include search.inc.xhtml
  #include privacy.inc.xhtml
 +#ifdef MOZ_FXA
  #include sync.inc.xhtml
 +#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
  #include moreFromMozilla.inc.xhtml
++#endif
          </vbox>
        </vbox>
+     </vbox>
 diff --git a/browser/components/preferences/privacy.inc.xhtml b/browser/components/preferences/privacy.inc.xhtml
 index 78e2e93..4f4eb2a 100644
 --- a/browser/components/preferences/privacy.inc.xhtml
@@ -12278,61 +12470,6 @@ index ede3c36..42b198f 100644
        // Only need to process dynamic prefs
        const prefConfig = PREFS_CONFIG.get(pref);
        if (!prefConfig.getValue) {
-diff --git a/browser/extensions/newtab/lib/PrefsFeed.sys.mjs b/browser/extensions/newtab/lib/PrefsFeed.sys.mjs
-index 2dc6ae9..429bab2 100644
---- a/browser/extensions/newtab/lib/PrefsFeed.sys.mjs
-+++ b/browser/extensions/newtab/lib/PrefsFeed.sys.mjs
-@@ -311,6 +311,10 @@ export class PrefsFeed {
-    * Both formats output the same structure: { "feature": { "enabled": true, ... }}
-    */
-   _getTrainhopConfig() {
-+    if (!Services.prefs.getBoolPref("nimbus.enabled", true)) {
-+      return {};
-+    }
-+
-     const allEnrollments =
-       lazy.NimbusFeatures.newtabTrainhop.getAllEnrollments() || [];
- 
-@@ -645,7 +649,9 @@ export class PrefsFeed {
-    * Handler for when widget experiment data updates.
-    */
-   onWidgetsUpdated() {
--    const value = lazy.NimbusFeatures.newtabWidgets.getAllVariables() || {};
-+    const value = (Services.prefs.getBoolPref("nimbus.enabled", true)
-+        ? lazy.NimbusFeatures.newtabWidgets.getAllVariables()
-+        : null) || {};
-     this.store.dispatch(
-       ac.BroadcastToContent({
-         type: at.PREF_CHANGED,
-@@ -787,7 +793,9 @@ export class PrefsFeed {
-     values.smartShortcutsConfig =
-       lazy.NimbusFeatures.newtabSmartShortcuts.getAllVariables() || {};
-     values.widgetsConfig =
--      lazy.NimbusFeatures.newtabWidgets.getAllVariables() || {};
-+      (Services.prefs.getBoolPref("nimbus.enabled", true)
-+        ? lazy.NimbusFeatures.newtabWidgets.getAllVariables()
-+        : null) || {};
-     values.trainhopConfig = this._getTrainhopConfig();
-     values.trainhopVersion =
-       globalThis.WebExtensionPolicy?.getByID("newtab@mozilla.org")?.version ??
-@@ -950,6 +958,8 @@ export class PrefsFeed {
-     enterActivationWindowMessageID,
-     isStartup = false
-   ) {
-+
-+
-     if (!isStartup && this.inActivationWindowState === variant) {
-       lazy.logConsole.debug(
-         `Already in activation window state for variant: ${variant}`
-@@ -1026,6 +1036,8 @@ export class PrefsFeed {
-    * @param {string} [exitActivationWindowMessageID=""] - Message ID to display when exiting activation window
-    */
-   exitActivationWindowState(exitActivationWindowMessageID = "") {
-+
-+
-     lazy.logConsole.log("Exiting activation window state.", new Error().stack);
-     this._prefs.reset(ACTIVATION_WINDOW_VARIANT_PREF);
- 
 diff --git a/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs b/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs
 index 36b1eb9..03220fa 100644
 --- a/browser/extensions/newtab/lib/Widgets/PrivacyFeed.sys.mjs
@@ -12495,6 +12632,20 @@ index fde4f9e..8ea9f37 100644
 +#endif
 +
  };
+diff --git a/browser/modules/BrowserUsageTelemetry.sys.mjs b/browser/modules/BrowserUsageTelemetry.sys.mjs
+index 7160b8c..602fbbc 100644
+--- a/browser/modules/BrowserUsageTelemetry.sys.mjs
++++ b/browser/modules/BrowserUsageTelemetry.sys.mjs
+@@ -156,7 +156,9 @@ const PREFERENCES_PANES = [
+   "paneGeneral",
+   "paneHome",
+   "paneLanguages",
++#ifdef MOZ_MORE_FROM_MOZILLA
+   "paneMoreFromMozilla",
++#endif
+   "panePasswordsAutofill",
+   "panePermissionsData",
+   "panePrivacy",
 diff --git a/browser/modules/BrowserWindowTracker.sys.mjs b/browser/modules/BrowserWindowTracker.sys.mjs
 index d90f63e..d8be065 100644
 --- a/browser/modules/BrowserWindowTracker.sys.mjs
@@ -12558,18 +12709,21 @@ index 9e3157e..cd0cb25 100644
    }
    progress.step = "clearing Smart Window chat conversations";
 diff --git a/browser/modules/moz.build b/browser/modules/moz.build
-index 66306f2..e268d90 100644
+index 66306f2..1b9754a 100644
 --- a/browser/modules/moz.build
 +++ b/browser/modules/moz.build
-@@ -117,7 +117,6 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
+@@ -117,10 +117,8 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "cocoa":
      ]
  
  EXTRA_JS_MODULES += [
 -    "AboutNewTab.sys.mjs",
      "BrowserDOMWindow.sys.mjs",
      "BrowserUIUtils.sys.mjs",
-     "BrowserUsageTelemetry.sys.mjs",
-@@ -133,7 +132,6 @@ EXTRA_JS_MODULES += [
+-    "BrowserUsageTelemetry.sys.mjs",
+     "BrowserWindowTracker.sys.mjs",
+     "ContentCrashHandlers.sys.mjs",
+     "Dedupe.sys.mjs",
+@@ -133,7 +131,6 @@ EXTRA_JS_MODULES += [
      "LaterRun.sys.mjs",
      "LinksCache.sys.mjs",
      "MenuSectionLayout.sys.mjs",
@@ -12577,7 +12731,7 @@ index 66306f2..e268d90 100644
      "PermissionPromptTargeting.sys.mjs",
      "PermissionUI.sys.mjs",
      "PopupAndRedirectBlockerObserver.sys.mjs",
-@@ -144,7 +142,6 @@ EXTRA_JS_MODULES += [
+@@ -144,7 +141,6 @@ EXTRA_JS_MODULES += [
      "SiteDataManager.sys.mjs",
      "SitePermissions.sys.mjs",
      "TransientPrefs.sys.mjs",
@@ -12585,7 +12739,7 @@ index 66306f2..e268d90 100644
      "URILoadingHelper.sys.mjs",
      "webrtcUI.sys.mjs",
      "ZoomUI.sys.mjs",
-@@ -152,7 +149,6 @@ EXTRA_JS_MODULES += [
+@@ -152,7 +148,6 @@ EXTRA_JS_MODULES += [
  
  MOZ_SRC_FILES += [
      "CanvasPermissionPromptHelper.sys.mjs",
@@ -12593,7 +12747,7 @@ index 66306f2..e268d90 100644
      "ObserverForwarder.sys.mjs",
      "PrivateBrowsingUI.sys.mjs",
      "SerialDeviceSharingHelper.sys.mjs",
-@@ -170,3 +166,13 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
+@@ -170,3 +165,15 @@ if CONFIG["MOZ_WIDGET_TOOLKIT"] == "windows":
          "BackgroundTask_install.sys.mjs",
          "BackgroundTask_uninstall.sys.mjs",
      ]
@@ -12607,11 +12761,13 @@ index 66306f2..e268d90 100644
 +
 +if CONFIG["MOZ_UPDATER"] and CONFIG["MOZ_BROWSER_MESSAGING"]:
 +    EXTRA_JS_MODULES += ["UpdatePolicyEnforcer.sys.mjs"]
++
++EXTRA_PP_JS_MODULES += ["BrowserUsageTelemetry.sys.mjs"]
 diff --git a/browser/moz.configure b/browser/moz.configure
-index 8979a2e..3adef52 100644
+index 8979a2e..466ee82 100644
 --- a/browser/moz.configure
 +++ b/browser/moz.configure
-@@ -2,12 +2,61 @@
+@@ -2,12 +2,66 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -12662,6 +12818,11 @@ index 8979a2e..3adef52 100644
 +set_config("MOZ_PLACES_LIBRARY", moz_places_library)
 +set_define("MOZ_PLACES_LIBRARY", True, when=moz_places_library)
 +
++option("--disable-more-from-mozilla", help="Do not build the Mozilla product promotion page")
++moz_more_from_mozilla = depends("--enable-more-from-mozilla")(lambda value: bool(value))
++set_config("MOZ_MORE_FROM_MOZILLA", moz_more_from_mozilla)
++set_define("MOZ_MORE_FROM_MOZILLA", True, when=moz_more_from_mozilla)
++
  imply_option("MOZ_PLACES", True)
  imply_option("MOZ_SERVICES_HEALTHREPORT", True)
 -imply_option("MOZ_SERVICES_SYNC", True)
@@ -12675,7 +12836,7 @@ index 8979a2e..3adef52 100644
  imply_option("MOZ_PROFILE_MIGRATOR", True)
  
  
-@@ -53,6 +102,13 @@ imply_option("MOZ_STUB_INSTALLER", True, when=requires_stub_installer)
+@@ -53,6 +107,13 @@ imply_option("MOZ_STUB_INSTALLER", True, when=requires_stub_installer)
  
  include("../toolkit/moz.configure")
  
@@ -12710,7 +12871,7 @@ index 6ca16f4..1521785 100644
  
  :root,
 diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
-index 2ee4fc2..4a20418 100644
+index 2ee4fc2..aebf4a0 100644
 --- a/browser/themes/shared/jar.inc.mn
 +++ b/browser/themes/shared/jar.inc.mn
 @@ -16,10 +16,12 @@
@@ -12749,7 +12910,22 @@ index 2ee4fc2..4a20418 100644
    skin/classic/browser/webRTC-indicator.css                    (../shared/webRTC-indicator.css)
    skin/classic/browser/webRTC-menubar-indicator.css            (../shared/webRTC-menubar-indicator.css)
    skin/classic/browser/addons/addon-install-blocked.svg        (../shared/addons/addon-install-blocked.svg)
-@@ -185,7 +191,9 @@
+@@ -175,17 +181,23 @@
+   skin/classic/browser/preferences/fox-ai.svg                  (../shared/preferences/fox-ai.svg)
+   skin/classic/browser/preferences/fxaPairDevice.css           (../shared/preferences/fxaPairDevice.css)
+   skin/classic/browser/preferences/ios-menu.svg                (../shared/preferences/ios-menu.svg)
++#ifdef MOZ_MORE_FROM_MOZILLA
+   skin/classic/browser/preferences/monitor-logo.svg            (../shared/preferences/monitor-logo.svg)
++#endif
+   skin/classic/browser/preferences/mozilla-logo.svg            (../shared/preferences/mozilla-logo.svg)
+-  skin/classic/browser/preferences/preferences.css             (../shared/preferences/preferences.css)
++* skin/classic/browser/preferences/preferences.css             (../shared/preferences/preferences.css)
+   skin/classic/browser/preferences/applications.css            (../shared/preferences/applications.css)
+   skin/classic/browser/preferences/privacy.css                 (../shared/preferences/privacy.css)
++#ifdef MOZ_MORE_FROM_MOZILLA
+   skin/classic/browser/preferences/relay-logo.svg              (../shared/preferences/relay-logo.svg)
++#endif
+   skin/classic/browser/preferences/search-arrow-indicator.svg  (../shared/preferences/search-arrow-indicator.svg)
    skin/classic/browser/preferences/vpn-logo.svg                (../shared/preferences/vpn-logo.svg)
    skin/classic/browser/preferences/search.css                  (../shared/preferences/search.css)
    skin/classic/browser/preferences/siteDataSettings.css        (../shared/preferences/siteDataSettings.css)
@@ -12759,6 +12935,39 @@ index 2ee4fc2..4a20418 100644
    skin/classic/browser/fxa/fxa-spinner.svg                     (../shared/fxa/fxa-spinner.svg)
    skin/classic/browser/fxa/sync-illustration.svg               (../shared/fxa/sync-illustration.svg)
    skin/classic/browser/fxa/sync-illustration-issue.svg         (../shared/fxa/sync-illustration-issue.svg)
+@@ -194,9 +206,11 @@
+   skin/classic/browser/fxa/sync-promo-connectdevice.svg        (../shared/fxa/sync-promo-connectdevice.svg)
+   skin/classic/browser/fxa/sync-promo-bookmarks.svg            (../shared/fxa/sync-promo-bookmarks.svg)
+   skin/classic/browser/fxa/send-to-device.svg                  (../shared/fxa/send-to-device.svg)
++#ifdef MOZ_MORE_FROM_MOZILLA
+   skin/classic/browser/preferences/mdn-logo.svg                (../shared/preferences/mdn-logo.svg)
+   skin/classic/browser/preferences/thunderbird-color-16.svg    (../shared/preferences/thunderbird-color-16.svg)
+   skin/classic/browser/preferences/mozilla-16.svg              (../shared/preferences/mozilla-16.svg)
++#endif
+ 
+   skin/classic/browser/fxa/avatar.svg                          (../shared/fxa/avatar.svg)
+   skin/classic/browser/fxa/avatar-color.svg                    (../shared/fxa/avatar-color.svg)
+diff --git a/browser/themes/shared/preferences/preferences.css b/browser/themes/shared/preferences/preferences.css
+index 4330a6d..1583acc 100644
+--- a/browser/themes/shared/preferences/preferences.css
++++ b/browser/themes/shared/preferences/preferences.css
+@@ -1120,6 +1120,7 @@ richlistitem .text-link:hover {
+   margin-inline-start: 6px;
+ }
+ 
++%ifdef MOZ_MORE_FROM_MOZILLA
+ /* This is an HTML div (not XUL hbox), so it needs explicit display:flex for
+    horizontal icon+title layout. */
+ #moreFromMozillaCategory-header {
+@@ -1274,6 +1275,8 @@ richlistitem .text-link:hover {
+   }
+ }
+ 
++%endif
++
+ #webAppearanceGroup .description-deemphasized {
+   margin-block-end: var(--space-large);
+ }
 diff --git a/config/external/moz.build b/config/external/moz.build
 index 9613533..fb4e4a6 100644
 --- a/config/external/moz.build
@@ -15253,15 +15462,17 @@ index 397419b..548a063 100644
 +if CONFIG["MOZ_FORM_AUTOFILL"]:
 +    DIRS += ["formautofill"]
 diff --git a/toolkit/components/nimbus/ExperimentAPI.sys.mjs b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
-index eb1b2dd..0cada57 100644
+index eb1b2dd..e4d6269 100644
 --- a/toolkit/components/nimbus/ExperimentAPI.sys.mjs
 +++ b/toolkit/components/nimbus/ExperimentAPI.sys.mjs
-@@ -520,7 +520,7 @@ export const ExperimentAPI = new (class {
+@@ -520,7 +520,9 @@ export const ExperimentAPI = new (class {
    }
  
    get aiFeaturesEnabled() {
 -    return this.#prefValues.aiFeaturesEnabled === "available";
-+    return AppConstants.MOZ_ML && this.#prefValues.aiFeaturesEnabled === "available";
++    return (
++      AppConstants.MOZ_ML && this.#prefValues.aiFeaturesEnabled === "available"
++    );
    }
  
    /**
