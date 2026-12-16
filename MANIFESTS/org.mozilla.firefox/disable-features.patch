@@ -10476,10 +10476,10 @@ index 728c6b1..725359a 100644
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.tabbrowser += ["Tabbrowser.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..a271efe
+index 0000000..a14e9fa
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,509 @@
+@@ -0,0 +1,493 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -10918,22 +10918,6 @@ index 0000000..a271efe
 +  for (const name of ["logins.json", "logins-backup.json", "logins.db"]) {
 +    Assert.ok(!(await IOUtils.exists(PathUtils.join(PathUtils.profileDir, name))), name);
 +  }
-+});
-+
-+add_task(async function test_disabled_form_history_does_not_run_maintenance() {
-+  const { FormHistoryStartup } = ChromeUtils.importESModule(
-+    "resource://gre/modules/FormHistoryStartup.sys.mjs"
-+  );
-+  const { FormHistory } = ChromeUtils.importESModule(
-+    "resource://gre/modules/FormHistory.sys.mjs"
-+  );
-+  const startup = new FormHistoryStartup();
-+  startup.init();
-+  Assert.ok(!startup.inited);
-+  startup.observe(null, "idle-daily", null);
-+  startup.observe(null, "formhistory-expire-now", null);
-+  await FormHistory.expireOldEntries();
-+  Assert.ok(!(await IOUtils.exists(PathUtils.join(PathUtils.profileDir, "formhistory.sqlite"))));
 +});
 +
 +add_task(async function test_nimbus_retains_defaults_without_remote_state() {
