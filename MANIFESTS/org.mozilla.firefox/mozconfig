@@ -13,6 +13,7 @@ ac_add_options --disable-updater
 ac_add_options --disable-backgroundtasks
 ac_add_options --disable-legacy-profile-creation
 ac_add_options --disable-ml
+ac_add_options --disable-browser-messaging
 ac_add_options --disable-newtab
 ac_add_options --disable-quicksuggest
 ac_add_options --disable-form-autofill
@@ -29,7 +30,6 @@ ac_add_options --with-wasi-sysroot="${topsrcdir}/wasi-sdk/share/wasi-sysroot"
 
 mk_add_options MOZ_OBJDIR=@TOPSRCDIR@/obj
 mk_add_options MOZ_MAKE_FLAGS=-j2
-export MOZ_APP_REMOTINGNAME=firefox
 export CARGO_NET_OFFLINE=true
 export CARGO_BUILD_JOBS=2
 export CBINDGEN="${topsrcdir}/build-tools/cbindgen"
