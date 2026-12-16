@@ -14,6 +14,7 @@ ac_add_options --disable-backgroundtasks
 ac_add_options --disable-legacy-profile-creation
 ac_add_options --disable-ml
 ac_add_options --disable-browser-messaging
+ac_add_options --disable-addon-recommendations
 ac_add_options --disable-newtab
 ac_add_options --disable-quicksuggest
 ac_add_options --disable-form-autofill

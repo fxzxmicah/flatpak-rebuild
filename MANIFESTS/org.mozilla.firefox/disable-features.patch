@@ -266,10 +266,31 @@ index 04f4e98..f7d4071 100644
 +
 +FINAL_TARGET_PP_FILES.actors += ["AboutReaderParent.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index aa07213..cb012ae 100644
+index aa07213..7e969a3 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
-@@ -66,7 +66,6 @@ pref("extensions.startupScanScopes", 0);
+@@ -41,9 +41,12 @@ pref("extensions.getAddons.get.url", "https://services.addons.mozilla.org/api/v4
+ pref("extensions.getAddons.search.browseURL", "https://addons.mozilla.org/%LOCALE%/firefox/search?q=%TERMS%&platform=%OS%&appver=%VERSION%");
+ pref("extensions.getAddons.link.url", "https://addons.mozilla.org/%LOCALE%/firefox/");
+ pref("extensions.getAddons.langpacks.url", "https://services.addons.mozilla.org/api/v4/addons/language-tools/?app=firefox&type=language&appversion=%VERSION%");
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ pref("extensions.getAddons.discovery.api_url", "https://services.addons.mozilla.org/api/v4/discovery/?lang=%LOCALE%&edition=%DISTRIBUTION%");
++#endif
+ pref("extensions.getAddons.browserMappings.url", "https://services.addons.mozilla.org/api/v5/addons/browser-mappings/?browser=%BROWSER%");
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ // The URL for the privacy policy related to recommended extensions.
+ pref("extensions.recommendations.privacyPolicyUrl", "https://www.mozilla.org/privacy/firefox/?utm_source=firefox-browser&utm_medium=firefox-browser&utm_content=privacy-policy-link#addons");
+ // The URL for Firefox Color, recommended on the theme page in about:addons.
+@@ -51,6 +54,7 @@ pref("extensions.recommendations.privacyPolicyUrl", "https://www.mozilla.org/pri
+ // consider removing it along with cleaning up about:addons parts conditioned
+ // on the browser.nova.enabled pref.
+ pref("extensions.recommendations.themeRecommendationUrl", "https://color.firefox.com/?utm_source=firefox-browser&utm_medium=firefox-browser&utm_content=theme-footer-link");
++#endif
+ 
+ pref("extensions.update.autoUpdateDefault", true);
+ 
+@@ -66,7 +70,6 @@ pref("extensions.startupScanScopes", 0);
  
  pref("extensions.geckoProfiler.acceptedExtensionIds", "geckoprofiler@mozilla.com,quantum-foxfooding@mozilla.com,raptor@mozilla.org");
  
@@ -277,7 +298,7 @@ index aa07213..cb012ae 100644
  pref("extensions.webextensions.remote", true);
  
  // Disable the deprecated filter applied to the pageAction icon on all channels.
-@@ -334,11 +333,15 @@ pref("browser.shell.setDefaultPDFHandler.useOpenWith", true);
+@@ -334,11 +337,15 @@ pref("browser.shell.setDefaultPDFHandler.useOpenWith", true);
  pref("browser.shell.setDefaultPDFHandler.attemptWaitTimeMs", 30000);
  #endif
  
@@ -294,7 +315,7 @@ index aa07213..cb012ae 100644
  pref("browser.startup.homepage.abouthome_cache.enabled", true);
  pref("browser.startup.homepage.abouthome_cache.loglevel", "Warn");
  
-@@ -952,7 +955,6 @@ pref("browser.download.alwaysOpenInSystemViewerContextMenuItem", true);
+@@ -952,7 +959,6 @@ pref("browser.download.alwaysOpenInSystemViewerContextMenuItem", true);
  // viewable internally.
  pref("browser.download.viewableInternally.enabledTypes", "xml,svg,webp,avif,jxl");
  
@@ -302,7 +323,7 @@ index aa07213..cb012ae 100644
  // This controls whether the button is automatically shown/hidden depending
  // on whether there are downloads to show.
  pref("browser.download.autohideButton", true);
-@@ -1667,7 +1669,6 @@ pref("places.loglevel", "Error");
+@@ -1667,7 +1673,6 @@ pref("places.loglevel", "Error");
  // Whether or not diacritics must match in history text searches.
  pref("places.search.matchDiacritics", false);
  
@@ -310,7 +331,7 @@ index aa07213..cb012ae 100644
  // Enables alternative frecency calculation for origins.
  pref("places.frecency.origins.alternative.featureGate", false);
  
-@@ -2364,7 +2365,7 @@ pref("sidebar.expandOnHover", true);
+@@ -2364,7 +2369,7 @@ pref("sidebar.expandOnHover", true);
  pref("sidebar.old-sidebar.has-used", false);
  pref("sidebar.new-sidebar.has-used", false);
  pref("sidebar.history.sortOption", "date");
@@ -319,7 +340,7 @@ index aa07213..cb012ae 100644
  pref("sidebar.updatedBookmarks.enabled", true);
  #else
  pref("sidebar.updatedBookmarks.enabled", false);
-@@ -2506,7 +2507,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
+@@ -2506,7 +2511,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
  pref("browser.smartwindow.agent.expiry.noMatchDays", 60);
  pref("browser.smartwindow.agent.expiry.maxAgeDays", 90);
  
@@ -327,7 +348,17 @@ index aa07213..cb012ae 100644
  // Smart Window: Exa search endpoint, used by the search_the_web agentic flow (bug 2037948)
  pref("browser.smartwindow.searchQuery.endpointURL", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1/search");
  pref("browser.smartwindow.searchQuery.apiKey", "");
-@@ -3941,3 +3941,59 @@ pref("distribution.mozillaonline.ignore", true);
+@@ -3169,7 +3173,9 @@ pref("app.normandy.onsync_skew_sec", 600);
+ #endif
+ 
+ // Enable personalized extension recommendations
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ pref("browser.discovery.enabled", true);
++#endif
+ 
+ pref("browser.engagement.recent_visited_origins.expiry", 86400); // 24 * 60 * 60 (24 hours in seconds)
+ pref("browser.engagement.downloads-button.has-used", false);
+@@ -3941,3 +3947,56 @@ pref("distribution.mozillaonline.ignore", true);
  #ifdef XP_MACOSX
    pref("browser.macAppMenu.setAsDefaultShown", false);
  #endif
@@ -345,8 +376,6 @@ index aa07213..cb012ae 100644
 +
 +// Promotions and remote recommendations.
 +pref("browser.preferences.moreFromMozilla", false, locked);
-+pref("extensions.htmlaboutaddons.recommendations.enabled", false, locked);
-+pref("browser.discovery.enabled", false, locked);
 +pref("browser.topsites.contile.enabled", false, locked);
 +pref("browser.topsites.useRemoteSetting", false, locked);
 +pref("browser.newtabpage.activity-stream.default.sites", "", locked);
@@ -369,7 +398,6 @@ index aa07213..cb012ae 100644
 +// Whole-feature locks for promotions, remote content and experimentation.
 +pref("nimbus.enabled", false, locked);
 +pref("browser.promo.pin.enabled", false, locked);
-+pref("extensions.getAddons.showPane", false, locked);
 +
 +// Preserve standard form metadata for WebExtensions.
 +pref("dom.forms.autocomplete.formautofill", true);
@@ -511,6 +539,154 @@ index f4d86bd..b4750ce 100644
    <panelview id="appMenu-tabGroupsListView" class="PanelUI-subView">
      <vbox class="panel-subview-body">
        <html:tab-groups-list/>
+diff --git a/browser/base/content/browser-addons.js b/browser/base/content/browser-addons.js
+index d380089..b193f1c 100644
+--- a/browser/base/content/browser-addons.js
++++ b/browser/base/content/browser-addons.js
+@@ -194,7 +194,7 @@ customElements.define(
+       return this.domainsSet?.size;
+     }
+ 
+-    #isFullDomainsListEntryIndex(idx) {
++#literal     #isFullDomainsListEntryIndex(idx) {
+       if (!this.hasFullDomainsList) {
+         return false;
+       }
+@@ -353,7 +353,7 @@ customElements.define(
+       }
+     }
+ 
+-    #createFullDomainsListFragment(msg) {
++#literal     #createFullDomainsListFragment(msg) {
+       const HTML_NS = "http://www.w3.org/1999/xhtml";
+       const doc = this.ownerDocument;
+       const label = doc.createXULElement("label");
+@@ -379,7 +379,7 @@ customElements.define(
+       return fragment;
+     }
+ 
+-    #clearChildElements() {
++#literal     #clearChildElements() {
+       const {
+         textEl,
+         introEl,
+@@ -418,7 +418,7 @@ customElements.define(
+       }
+     }
+ 
+-    #createUserScriptsPermissionItems(userScriptsPermissionMessage) {
++#literal     #createUserScriptsPermissionItems(userScriptsPermissionMessage) {
+       let checkboxEl = this.ownerDocument.createElement("moz-checkbox");
+       checkboxEl.label = userScriptsPermissionMessage;
+       checkboxEl.checked = false;
+@@ -439,7 +439,7 @@ customElements.define(
+       return { checkboxEl, warningEl };
+     }
+ 
+-    #setAllowButtonEnabled(allowed) {
++#literal     #setAllowButtonEnabled(allowed) {
+       let disabled = !allowed;
+       // "mainactiondisabled" mirrors the "disabled" boolean attribute of the
+       // "Allow" button.
+@@ -459,7 +459,7 @@ customElements.define(
+       this.toggleAttribute("invalidselection", disabled);
+     }
+ 
+-    #createPrivateBrowsingCheckbox() {
++#literal     #createPrivateBrowsingCheckbox() {
+       const { grantPrivateBrowsingAllowed } =
+         this.notification.options.customElementOptions;
+ 
+@@ -481,7 +481,7 @@ customElements.define(
+       return checkboxEl;
+     }
+ 
+-    #createTechnicalAndInteractionDataCheckbox() {
++#literal     #createTechnicalAndInteractionDataCheckbox() {
+       const { grantTechnicalAndInteractionDataCollection } =
+         this.notification.options.customElementOptions;
+ 
+@@ -740,7 +740,7 @@ customElements.define(
+ );
+ 
+ class BrowserActionWidgetObserver {
+-  #connected = false;
++#literal   #connected = false;
+   /**
+    * @param {string} addonId The ID of the extension
+    * @param {function()} onButtonAreaChanged Callback that is called whenever
+@@ -820,7 +820,7 @@ customElements.define(
+   class MozAddonInstalledNotification extends customElements.get(
+     "popupnotification"
+   ) {
+-    #browserActionWidgetObserver;
++#literal     #browserActionWidgetObserver;
+     connectedCallback() {
+       this.descriptionEl = this.querySelector("#addon-install-description");
+       this.pinExtensionEl = this.querySelector(
+@@ -924,7 +924,7 @@ customElements.define(
+       );
+     }
+ 
+-    #renderPinToolbarButtonCheckbox() {
++#literal     #renderPinToolbarButtonCheckbox() {
+       // If the extension has a browser action, show the checkbox to allow the
+       // user to customize its location. Hide by default until we know for
+       // certain that the conditions have been met.
+@@ -951,7 +951,7 @@ customElements.define(
+       this.pinExtensionEl.hidden = false;
+     }
+ 
+-    #handlePinnedCheckboxStateChange() {
++#literal     #handlePinnedCheckboxStateChange() {
+       if (!this.#browserActionWidgetObserver.hasBrowserActionUI()) {
+         // Unexpected. #renderPinToolbarButtonCheckbox() should have hidden
+         // the checkbox if there is no widget.
+@@ -2505,6 +2505,7 @@ var gUnifiedExtensions = {
+               "unified-extensions-empty-content-explain-extensions-onboarding2",
+           });
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+           // Without the discovery pane there is nowhere to send the user, so
+           // keep the "Manage Extensions" button instead.
+           if (
+@@ -2524,6 +2525,7 @@ var gUnifiedExtensions = {
+           // Insert before toolbarseparator, to make it easier to hide the
+           // toolbarseparator and manageExtensionsButton with CSS.
+           manageExtensionsButton.previousElementSibling.before(discoverButton);
++#endif
+         }
+       });
+     }
+@@ -2587,9 +2589,11 @@ var gUnifiedExtensions = {
+     while (list.lastChild) {
+       list.lastChild.remove();
+     }
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+     panelview
+       .querySelector("#unified-extensions-discover-extensions")
+       ?.remove();
++#endif
+ 
+     // If temporary access was granted, (maybe) clear attention indicator.
+     requestAnimationFrame(() => this.updateAttention());
+@@ -3286,6 +3290,7 @@ var gUnifiedExtensions = {
+     return emptyStateBox;
+   },
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   _createDiscoverButton() {
+     const discoverButton = document.createElement("moz-button");
+     discoverButton.id = "unified-extensions-discover-extensions";
+@@ -3304,6 +3309,8 @@ var gUnifiedExtensions = {
+ 
+     return discoverButton;
+   },
++#endif
++
+ 
+   _shouldShowQuarantinedNotification() {
+     const { currentURI, selectedTab } = window.gBrowser;
 diff --git a/browser/base/content/browser-context.inc.xhtml b/browser/base/content/browser-context.inc.xhtml
 index e4c9273..7442c0b 100644
 --- a/browser/base/content/browser-context.inc.xhtml
@@ -1857,10 +2033,10 @@ index 3b8782f..1baacc8 100644
  
    let supportMenu = Services.policies.getSupportMenu();
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
-index 1583e51..7d14f05 100644
+index 1583e51..151203b 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
-@@ -33,7 +33,7 @@ browser.jar:
+@@ -33,10 +33,10 @@ browser.jar:
          content/browser/aboutTabCrashed.js            (content/aboutTabCrashed.js)
          content/browser/aboutTabCrashed.xhtml         (content/aboutTabCrashed.xhtml)
          content/browser/blanktab.html                 (content/blanktab.html)
@@ -1868,7 +2044,11 @@ index 1583e51..7d14f05 100644
 +*       content/browser/browser.js                    (content/browser.js)
  *       content/browser/browser.xhtml                 (content/browser.xhtml)
          content/browser/browser-a11yUtils.js          (content/browser-a11yUtils.js)
-         content/browser/browser-addons.js             (content/browser-addons.js)
+-        content/browser/browser-addons.js             (content/browser-addons.js)
++*       content/browser/browser-addons.js             (content/browser-addons.js)
+         content/browser/browser-captivePortal.js      (content/browser-captivePortal.js)
+         content/browser/browser-commands.js           (content/browser-commands.js)
+         content/browser/browser-context.js            (content/browser-context.js)
 @@ -49,17 +49,19 @@ browser.jar:
          content/browser/browser-gestureSupport.js           (content/browser-gestureSupport.js)
          content/browser/browser-init.js                     (content/browser-init.js)
@@ -3360,6 +3540,20 @@ index fcae9ae..edc4667 100644
        return;
      }
      try {
+diff --git a/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs b/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
+index c494008..02a08c8 100644
+--- a/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
++++ b/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
+@@ -198,7 +198,9 @@ export const ASRouterTriggerListeners = new Map([
+         "datareporting.policy.dataSubmissionEnabled",
+         "app.shield.optoutstudies.enabled",
+         "browser.crashReports.unsubmittedCheck.autoSubmit2",
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+         "browser.discovery.enabled",
++#endif
+       ],
+       _lastValues: null,
+ 
 diff --git a/browser/components/asrouter/modules/MenuMessage.sys.mjs b/browser/components/asrouter/modules/MenuMessage.sys.mjs
 index cbf43ac..aa81eaa 100644
 --- a/browser/components/asrouter/modules/MenuMessage.sys.mjs
@@ -3382,10 +3576,10 @@ index cbf43ac..aa81eaa 100644
  
      // If not signed in, no need to suppress
 diff --git a/browser/components/asrouter/moz.build b/browser/components/asrouter/moz.build
-index 0bf6e18..b3f0201 100644
+index 0bf6e18..aef3bc0 100644
 --- a/browser/components/asrouter/moz.build
 +++ b/browser/components/asrouter/moz.build
-@@ -7,73 +7,77 @@ JAR_MANIFESTS += ["jar.mn"]
+@@ -7,73 +7,76 @@ JAR_MANIFESTS += ["jar.mn"]
  with Files("**"):
      BUG_COMPONENT = ("Firefox", "Messaging System")
  
@@ -3445,7 +3639,6 @@ index 0bf6e18..b3f0201 100644
 +        "modules/ASRouterScreenUtils.sys.mjs",
 +        "modules/ASRouterStorage.sys.mjs",
 +        "modules/ASRouterTelemetry.sys.mjs",
-+        "modules/ASRouterTriggerListeners.sys.mjs",
 +        "modules/BookmarksBarButton.sys.mjs",
 +        "modules/FeatureCallout.sys.mjs",
 +        "modules/FeatureCalloutBroker.sys.mjs",
@@ -3526,7 +3719,7 @@ index 0bf6e18..b3f0201 100644
 +
 +    SPHINX_TREES["docs"] = "docs"
 +
-+    EXTRA_PP_JS_MODULES.asrouter += ["modules/ASRouterTargeting.sys.mjs"]
++    EXTRA_PP_JS_MODULES.asrouter += ["modules/ASRouterTriggerListeners.sys.mjs"]
 diff --git a/browser/components/backup/BackupService.sys.mjs b/browser/components/backup/BackupService.sys.mjs
 index 1a2a670..71b95ce 100644
 --- a/browser/components/backup/BackupService.sys.mjs
@@ -3944,6 +4137,21 @@ index ce46dc9..94ff1eb 100644
  
    async measure(profilePath = PathUtils.profileDir) {
      let fullSize = 0;
+diff --git a/browser/components/backup/resources/PreferencesBackupResource.sys.mjs b/browser/components/backup/resources/PreferencesBackupResource.sys.mjs
+index 801d932..708dac3 100644
+--- a/browser/components/backup/resources/PreferencesBackupResource.sys.mjs
++++ b/browser/components/backup/resources/PreferencesBackupResource.sys.mjs
+@@ -43,7 +43,9 @@ export class PreferencesBackupResource extends BackupResource {
+ 
+   static get dataCollectionPrefs() {
+     return [
+-      "browser.discovery.enabled",
++      ...(AppConstants.MOZ_ADDON_RECOMMENDATIONS
++        ? ["browser.discovery.enabled"]
++        : []),
+       "app.shield.optoutstudies.enabled",
+       "datareporting.healthreport.uploadEnabled",
+       "datareporting.usage.uploadEnabled",
 diff --git a/browser/components/customizableui/CustomizableUI.sys.mjs b/browser/components/customizableui/CustomizableUI.sys.mjs
 index 0908641..fb866b1 100644
 --- a/browser/components/customizableui/CustomizableUI.sys.mjs
@@ -4170,7 +4378,7 @@ index d3546b5..793aa8f 100644
 +    "DownloadsCommon.sys.mjs",
 +]
 diff --git a/browser/components/enterprisepolicies/Policies.sys.mjs b/browser/components/enterprisepolicies/Policies.sys.mjs
-index 65602a3..0341e70 100644
+index 65602a3..b10502e 100644
 --- a/browser/components/enterprisepolicies/Policies.sys.mjs
 +++ b/browser/components/enterprisepolicies/Policies.sys.mjs
 @@ -30,7 +30,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
@@ -4257,7 +4465,27 @@ index 65602a3..0341e70 100644
        if ("Enabled" in param) {
          let mode = param.Enabled ? 2 : 5;
          // Fallback only matters if DOH is enabled.
-@@ -2134,6 +2153,7 @@ export var Policies = {
+@@ -1841,15 +1860,19 @@ export var Policies = {
+         ) {
+           blockAllExtensions = true;
+           // Turn off discovery pane in about:addons
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+           lazy.PoliciesUtils.setAndLockPref(
+             "extensions.getAddons.showPane",
+             false
+           );
++#endif
+           // Turn off recommendations
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+           lazy.PoliciesUtils.setAndLockPref(
+             "extensions.htmlaboutaddons.recommendations.enabled",
+             false
+           );
++#endif
+           manager.disallowFeature("installTemporaryAddon");
+         }
+         if ("restricted_domains" in extensionSettings["*"]) {
+@@ -2134,6 +2157,7 @@ export var Policies = {
      },
    },
  
@@ -4265,7 +4493,7 @@ index 65602a3..0341e70 100644
    FirefoxSuggest: {
      onBeforeAddons(manager, param) {
        (async () => {
-@@ -2164,6 +2184,8 @@ export var Policies = {
+@@ -2164,6 +2188,8 @@ export var Policies = {
      },
    },
  
@@ -4274,7 +4502,26 @@ index 65602a3..0341e70 100644
    GenerativeAI: {
      onBeforeAddons(manager, param) {
        const policies = Services.policies.getActivePolicies();
-@@ -2671,6 +2693,7 @@ export var Policies = {
+@@ -2439,14 +2465,18 @@ export var Policies = {
+             "browser.newtabpage.activity-stream.asrouter.userprefs.cfr.features",
+             false
+           );
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+           lazy.PoliciesUtils.setAndLockPref(
+             "extensions.getAddons.showPane",
+             false
+           );
++#endif
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+           lazy.PoliciesUtils.setAndLockPref(
+             "extensions.htmlaboutaddons.recommendations.enabled",
+             false
+           );
++#endif
+           manager.disallowFeature("xpinstall");
+         }
+       }
+@@ -2671,6 +2701,7 @@ export var Policies = {
      },
    },
  
@@ -4282,7 +4529,7 @@ index 65602a3..0341e70 100644
    PDFjs: {
      onBeforeAddons(manager, param) {
        if ("Enabled" in param) {
-@@ -2684,6 +2707,7 @@ export var Policies = {
+@@ -2684,6 +2715,7 @@ export var Policies = {
        }
      },
    },
@@ -4290,7 +4537,7 @@ index 65602a3..0341e70 100644
  
    Permissions: {
      onBeforeUIStartup(manager, param) {
-@@ -3088,6 +3112,7 @@ export var Policies = {
+@@ -3088,6 +3120,7 @@ export var Policies = {
      },
    },
  
@@ -4298,7 +4545,7 @@ index 65602a3..0341e70 100644
    RelaunchRequired: {
      onBeforeUIStartup(_manager, param) {
        let notificationPeriodHours = 24;
-@@ -3123,6 +3148,8 @@ export var Policies = {
+@@ -3123,6 +3156,8 @@ export var Policies = {
        );
      },
    },
@@ -6595,21 +6842,69 @@ index 72a83f3..dfc35c1 100644
 +
  Services.obs.notifyObservers(window, "passwordsAutofill-pane-loaded");
 diff --git a/browser/components/preferences/config/permissions-data.mjs b/browser/components/preferences/config/permissions-data.mjs
-index 375f4f0..cfc3858 100644
+index 375f4f0..cc677cf 100644
 --- a/browser/components/preferences/config/permissions-data.mjs
 +++ b/browser/components/preferences/config/permissions-data.mjs
-@@ -388,7 +388,10 @@ Preferences.addSetting({
+@@ -41,7 +41,9 @@ export const PRIVACY_SEGMENTATION_PREF =
+ const BACKUP_ENABLED_ON_PROFILES_PREF_NAME =
+   "browser.backup.enabled_on.profiles";
+ const PREF_UPLOAD_ENABLED = "datareporting.healthreport.uploadEnabled";
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ const PREF_ADDON_RECOMMENDATIONS_ENABLED = "browser.discovery.enabled";
++#endif
+ const PREF_NORMANDY_ENABLED = "app.normandy.enabled";
+ const PREF_OPT_OUT_STUDIES_ENABLED = "app.shield.optoutstudies.enabled";
+ 
+@@ -71,7 +73,9 @@ Preferences.addAll([
+ 
+   // Preference instances for prefs that we need to monitor while the page is open.
+   { id: PREF_OPT_OUT_STUDIES_ENABLED, type: "bool" },
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   { id: PREF_ADDON_RECOMMENDATIONS_ENABLED, type: "bool" },
++#endif
+   { id: PREF_UPLOAD_ENABLED, type: "bool" },
+   { id: "datareporting.usage.uploadEnabled", type: "bool" },
+ ]);
+@@ -384,6 +388,7 @@ Preferences.addSetting({
+     };
+   },
+ });
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ Preferences.addSetting({
    id: "addonRecommendationEnabled",
    pref: PREF_ADDON_RECOMMENDATIONS_ENABLED,
-   deps: ["submitHealthReportBox"],
--  visible: () => lazy.AppConstants.MOZ_DATA_REPORTING,
-+  visible: () =>
-+    lazy.AppConstants.MOZ_DATA_REPORTING &&
-+    (!Services.prefs.prefIsLocked(PREF_ADDON_RECOMMENDATIONS_ENABLED) ||
-+      Services.prefs.getBoolPref(PREF_ADDON_RECOMMENDATIONS_ENABLED, false)),
-   get: (value, deps) => {
+@@ -393,6 +398,7 @@ Preferences.addSetting({
      return value && deps.submitHealthReportBox.pref.value;
    },
+ });
++#endif
+ Preferences.addSetting({
+   id: "normandyEnabled",
+   pref: PREF_NORMANDY_ENABLED,
+@@ -471,7 +477,9 @@ Preferences.addSetting(
+     id: "backup-multi-profile-warning-message-bar",
+     _originalStateOfDataCollectionPrefs: new Map(),
+     deps: [
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+       "addonRecommendationEnabled",
++#endif
+       "optOutStudiesEnabled",
+       "submitHealthReportBox",
+       "submitUsagePingBox",
+@@ -819,11 +827,13 @@ SettingGroupManager.registerGroups({
+             supportPage: "technical-and-interaction-data",
+             subcategory: "reports",
+             items: [
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+               {
+                 id: "addonRecommendationEnabled",
+                 l10nId: "addon-recommendations3",
+                 supportPage: "personalized-addons",
+               },
++#endif
+               {
+                 id: "optOutStudiesEnabled",
+                 l10nId: "data-collection-run-studies",
 diff --git a/browser/components/preferences/config/privacy.mjs b/browser/components/preferences/config/privacy.mjs
 index bdcbd11..9e31a2f 100644
 --- a/browser/components/preferences/config/privacy.mjs
@@ -7161,7 +7456,7 @@ index 57dad70..0818237 100644
     content/browser/preferences/dialogs/vpnSiteRule.css
 +#endif
 diff --git a/browser/components/preferences/jar.mn b/browser/components/preferences/jar.mn
-index 9eb310a..2de5fc0 100644
+index 9eb310a..091f11c 100644
 --- a/browser/components/preferences/jar.mn
 +++ b/browser/components/preferences/jar.mn
 @@ -3,18 +3,24 @@
@@ -7224,7 +7519,8 @@ index 9eb310a..2de5fc0 100644
 +   content/browser/preferences/config/general.mjs                       (config/general.mjs)
     content/browser/preferences/config/home-startup.mjs                  (config/home-startup.mjs)
     content/browser/preferences/config/languages.mjs                     (config/languages.mjs)
-    content/browser/preferences/config/permissions-data.mjs              (config/permissions-data.mjs)
+-   content/browser/preferences/config/permissions-data.mjs              (config/permissions-data.mjs)
++*  content/browser/preferences/config/permissions-data.mjs              (config/permissions-data.mjs)
     content/browser/preferences/config/notifications.mjs                 (config/notifications.mjs)
     content/browser/preferences/config/notification-permissions.mjs      (config/notification-permissions.mjs)
 -   content/browser/preferences/config/tabs-browsing.mjs                 (config/tabs-browsing.mjs)
@@ -8564,6 +8860,21 @@ index 67bbde8..2b15737 100644
  
          break;
        }
+diff --git a/browser/components/profiles/SelectableProfileService.sys.mjs b/browser/components/profiles/SelectableProfileService.sys.mjs
+index 18321e3..942c8d8 100644
+--- a/browser/components/profiles/SelectableProfileService.sys.mjs
++++ b/browser/components/profiles/SelectableProfileService.sys.mjs
+@@ -366,7 +366,9 @@ class SelectableProfileServiceClass extends EventEmitter {
+   static permanentSharedPrefs = [
+     "app.shield.optoutstudies.enabled",
+     "browser.crashReports.unsubmittedCheck.autoSubmit2",
+-    "browser.discovery.enabled",
++    ...(AppConstants.MOZ_ADDON_RECOMMENDATIONS
++      ? ["browser.discovery.enabled"]
++      : []),
+     "browser.shell.checkDefaultBrowser",
+     // Profiles on one install share a taskbar button, so whether the custom
+     // icon feature works is a property of the install, not of the profile.
 diff --git a/browser/components/profiles/content/delete-profile-card.mjs b/browser/components/profiles/content/delete-profile-card.mjs
 index 8a7ddd2..4e544f2 100644
 --- a/browser/components/profiles/content/delete-profile-card.mjs
@@ -10476,10 +10787,10 @@ index 728c6b1..725359a 100644
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.tabbrowser += ["Tabbrowser.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..a14e9fa
+index 0000000..6b7709b
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,493 @@
+@@ -0,0 +1,496 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -10567,6 +10878,9 @@ index 0000000..a14e9fa
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustSuggest.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustRelevancy.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustContextId.sys.mjs",
++    "chrome://mozapps/content/extensions/components/discovery-pane.mjs",
++    "chrome://mozapps/content/extensions/components/recommended-addon-list.mjs",
++    "chrome://mozapps/content/extensions/components/taar-notice.mjs",
 +    "resource://normandy/Normandy.sys.mjs",
 +    "moz-src:///browser/components/pagedata/PageDataService.sys.mjs",
 +    "resource://gre/actors/PageExtractorParent.sys.mjs",
@@ -11044,10 +11358,22 @@ index fcd93bc..cb0d464 100644
        // Loop over all the prefixes of the word, ie
        // "", "w", "wo", "wor", stopping just before the full
 diff --git a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
-index 6405921..7333897 100644
+index 6405921..a8235a6 100644
 --- a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
 +++ b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
-@@ -297,6 +297,7 @@ const DEFAULT_ACTIONS = {
+@@ -74,7 +74,11 @@ const DEFAULT_ACTIONS = {
+     l10nCommands: ["quickactions-cmd-addons3"],
+     icon: "chrome://mozapps/skin/extensions/category-extensions.svg",
+     label: "quickactions-addons",
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+     onPick: openAddonsUrl("addons://discover/"),
++#else
++    onPick: openAddonsUrl("addons://list/extension"),
++#endif
+   },
+   bookmarks: {
+     l10nCommands: ["quickactions-cmd-bookmarks", "quickactions-bookmarks2"],
+@@ -297,6 +301,7 @@ const DEFAULT_ACTIONS = {
      label: "quickactions-translate",
      isUnsupported: () => {
        return !(
@@ -11787,10 +12113,10 @@ index 64f3f0d..40049d4 100644
          content/browser/urlbar/UrlbarChildTelemetry.mjs    (content/UrlbarChildTelemetry.mjs)
          content/browser/urlbar/UrlbarContentUtils.mjs      (content/UrlbarContentUtils.mjs)
 diff --git a/browser/components/urlbar/moz.build b/browser/components/urlbar/moz.build
-index fad4b88..bf1fd7b 100644
+index fad4b88..c2747e2 100644
 --- a/browser/components/urlbar/moz.build
 +++ b/browser/components/urlbar/moz.build
-@@ -12,23 +12,15 @@ DIRS += [
+@@ -12,23 +12,14 @@ DIRS += [
  MOZ_SRC_FILES += [
      "ActionsProvider.sys.mjs",
      "ActionsProviderContextualSearch.sys.mjs",
@@ -11799,7 +12125,7 @@ index fad4b88..bf1fd7b 100644
      "actors/UrlbarChild.sys.mjs",
      "actors/UrlbarParent.sys.mjs",
 -    "MerinoClient.sys.mjs",
-     "QuickActionsLoaderDefault.sys.mjs",
+-    "QuickActionsLoaderDefault.sys.mjs",
 -    "QuickActionsLoaderMessaging.sys.mjs",
 -    "QuickSuggest.sys.mjs",
      "SmartbarMentionsPanelSearch.sys.mjs",
@@ -11814,7 +12140,7 @@ index fad4b88..bf1fd7b 100644
      "UrlbarProviderAliasEngines.sys.mjs",
      "UrlbarProviderAutofill.sys.mjs",
      "UrlbarProviderBookmarkKeywords.sys.mjs",
-@@ -43,18 +35,13 @@ MOZ_SRC_FILES += [
+@@ -43,18 +34,13 @@ MOZ_SRC_FILES += [
      "UrlbarProviderOpenTabs.sys.mjs",
      "UrlbarProviderPlaces.sys.mjs",
      "UrlbarProviderPrivateSearch.sys.mjs",
@@ -11833,7 +12159,7 @@ index fad4b88..bf1fd7b 100644
      "UrlbarProviderUnitConversion.sys.mjs",
      "UrlbarSearchOneOffs.sys.mjs",
      "UrlbarSearchTermsPersistence.sys.mjs",
-@@ -64,29 +51,7 @@ MOZ_SRC_FILES += [
+@@ -64,29 +50,7 @@ MOZ_SRC_FILES += [
      "UrlbarValueFormatter.sys.mjs",
  ]
  
@@ -11864,7 +12190,7 @@ index fad4b88..bf1fd7b 100644
  
  TESTING_JS_MODULES += [
      "tests/NewtabSearchbarContentTestUtils.sys.mjs",
-@@ -119,13 +84,76 @@ BROWSER_CHROME_MANIFESTS += [
+@@ -119,13 +83,78 @@ BROWSER_CHROME_MANIFESTS += [
      "tests/browser/browserDisableAPZ.toml",
      "tests/browser/browserSidebarRevamp.toml",
      "tests/browser/searchbar/browser.toml",
@@ -11943,6 +12269,8 @@ index fad4b88..bf1fd7b 100644
 +
 +if CONFIG["MOZ_BROWSER_MESSAGING"]:
 +    MOZ_SRC_FILES += ["QuickActionsLoaderMessaging.sys.mjs"]
++
++OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.urlbar += ["QuickActionsLoaderDefault.sys.mjs"]
 diff --git a/browser/extensions/moz.build b/browser/extensions/moz.build
 index 780cf23..ab6c50c 100644
 --- a/browser/extensions/moz.build
@@ -13560,6 +13888,34 @@ index 233832b..639ddb2 100644
  # Content blocking for Enhanced Tracking Protection
  - name: browser.contentblocking.database.enabled
    type: bool
+diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
+index e4c8b49..be02817 100644
+--- a/modules/libpref/init/all.js
++++ b/modules/libpref/init/all.js
+@@ -3126,7 +3126,9 @@ pref("extensions.webextensions.ExtensionStorageIDB.enabled", true);
+ // Whether to allow the inline options browser in HTML about:addons page.
+ pref("extensions.htmlaboutaddons.inline-options.enabled", true);
+ // Show recommendations on the extension and theme list views.
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ pref("extensions.htmlaboutaddons.recommendations.enabled", true);
++#endif
+ 
+ // Whether the Nova Themes picker should be enabled in the about:addons page.
+ // (disabled by default here, so that other applications embedding Gecko
+@@ -3135,9 +3137,13 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", true);
+ pref("browser.aboutaddons.novaThemesPickerEnabled", false);
+ 
+ // The URL for the privacy policy related to recommended add-ons.
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ pref("extensions.recommendations.privacyPolicyUrl", "");
++#endif
+ // The URL for a recommended theme, shown on the theme page in about:addons.
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ pref("extensions.recommendations.themeRecommendationUrl", "");
++#endif
+ 
+ // Add-on content security policies.
+ pref("extensions.webextensions.base-content-security-policy", "script-src 'self' https://* http://localhost:* http://127.0.0.1:* moz-extension: blob: filesystem: 'unsafe-eval' 'wasm-unsafe-eval' 'unsafe-inline';");
 diff --git a/netwerk/base/nsNetUtil.cpp b/netwerk/base/nsNetUtil.cpp
 index 1a62ead..bc59d43 100644
 --- a/netwerk/base/nsNetUtil.cpp
@@ -19296,14 +19652,21 @@ index 4b6ed27..4ba7bf4 100644
    JSWINDOWACTORS.ColorPicker = {
      parent: {
 diff --git a/toolkit/modules/AppConstants.sys.mjs b/toolkit/modules/AppConstants.sys.mjs
-index 22d75f0..900ccc4 100644
+index 22d75f0..1aae9ca 100644
 --- a/toolkit/modules/AppConstants.sys.mjs
 +++ b/toolkit/modules/AppConstants.sys.mjs
-@@ -38,6 +38,40 @@ export var AppConstants = Object.freeze({
+@@ -38,6 +38,47 @@ export var AppConstants = Object.freeze({
  
    MOZ_DEV_EDITION: @MOZ_DEV_EDITION_BOOL@,
  
 +  MOZ_CONTENT_ANALYSIS: @MOZ_CONTENT_ANALYSIS_BOOL@,
++
++  MOZ_ADDON_RECOMMENDATIONS:
++#ifdef MOZ_ADDON_RECOMMENDATIONS
++    true,
++#else
++    false,
++#endif
 +
 +  MOZ_BROWSER_MESSAGING:
 +#ifdef MOZ_BROWSER_MESSAGING
@@ -19445,10 +19808,10 @@ index 399188a..de3feb0 100644
      "MOZ_DATA_REPORTING",
      "MOZ_SANDBOX",
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
-index ad629b0..1b9d9af 100644
+index ad629b0..f9f191b 100644
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
-@@ -2,6 +2,28 @@
+@@ -2,6 +2,33 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -19456,6 +19819,11 @@ index ad629b0..1b9d9af 100644
 +moz_content_analysis = depends("--enable-contentanalysis")(lambda value: bool(value))
 +set_config("MOZ_CONTENT_ANALYSIS", moz_content_analysis)
 +set_define("MOZ_CONTENT_ANALYSIS", True, when=moz_content_analysis)
++
++option("--disable-addon-recommendations", help="Do not build add-on discovery and recommendations")
++moz_addon_recommendations = depends("--enable-addon-recommendations")(lambda value: bool(value))
++set_config("MOZ_ADDON_RECOMMENDATIONS", moz_addon_recommendations)
++set_define("MOZ_ADDON_RECOMMENDATIONS", True, when=moz_addon_recommendations)
 +
 +option("--disable-form-autofill", help="Do not build personal-data form autofill")
 +moz_form_autofill = depends("--enable-form-autofill")(lambda value: bool(value))
@@ -19477,7 +19845,7 @@ index ad629b0..1b9d9af 100644
  # App-specific project settings
  
  
-@@ -1144,14 +1166,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
+@@ -1144,14 +1171,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
      return is_android and not debug and not is_nightly
  
  
@@ -19499,7 +19867,7 @@ index ad629b0..1b9d9af 100644
  
  
  @depends(toolkit)
-@@ -4602,7 +4624,7 @@ def onnxruntime_task_name(target):
+@@ -4602,7 +4629,7 @@ def onnxruntime_task_name(target):
      return f"onnxruntime-{target}"
  
  
@@ -19508,7 +19876,7 @@ index ad629b0..1b9d9af 100644
      option(
          "--with-onnx-runtime",
          nargs="?",
-@@ -4650,7 +4672,7 @@ with only_when(~artifact_builds):
+@@ -4650,7 +4677,7 @@ with only_when(~artifact_builds):
      set_config("ONNX_RUNTIME", onnx_runtime_path)
      set_define("ONNX_RUNTIME", onnx_runtime_path)
  
@@ -19529,8 +19897,178 @@ index 22f0e34..4f7dfb8 100644
          !Services.prefs.getBoolPref("pdfjs.disabled", true) &&
          Services.prefs.getBoolPref(
            "browser.helperApps.showOpenOptionForPdfJS",
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+index b77071b..196c7c1 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
++++ b/toolkit/mozapps/extensions/content/aboutaddons-utils.mjs
+@@ -16,12 +16,16 @@ const { AddonSettings } = ChromeUtils.importESModule(
+ 
+ const lazy = {};
+ ChromeUtils.defineESModuleGetters(lazy, {
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   AddonRepository: "resource://gre/modules/addons/AddonRepository.sys.mjs",
++#endif
+   AbuseReporter: "resource://gre/modules/AbuseReporter.sys.mjs",
+   AppConstants: "resource://gre/modules/AppConstants.sys.mjs",
+   // eslint-disable-next-line mozilla/no-browser-refs-in-toolkit
+   BuiltInThemes: "resource:///modules/BuiltInThemes.sys.mjs",
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   ClientID: "resource://gre/modules/ClientID.sys.mjs",
++#endif
+   Extension: "resource://gre/modules/Extension.sys.mjs",
+   ExtensionPermissions: "resource://gre/modules/ExtensionPermissions.sys.mjs",
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+@@ -33,12 +37,14 @@ XPCOMUtils.defineLazyPreferenceGetter(
+   "extensions.abuseReport.enabled",
+   false
+ );
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ XPCOMUtils.defineLazyPreferenceGetter(
+   lazy,
+   "XPINSTALL_ENABLED",
+   "xpinstall.enabled",
+   true
+ );
++#endif
+ // When this pref is set and the add-on is already installed, we use the
+ // "update" flow instead of the "install" (over) flow in `about:addons`.
+ XPCOMUtils.defineLazyPreferenceGetter(
+@@ -69,12 +75,16 @@ export const PERMISSION_MASKS = {
+   "change-privatebrowsing": AddonManager.PERM_CAN_CHANGE_PRIVATEBROWSING_ACCESS,
+ };
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ export const PREF_DISCOVER_ENABLED = "extensions.getAddons.showPane";
++#endif
+ export const PREF_UI_LASTCATEGORY = "extensions.ui.lastCategory";
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ export const PREF_DISCOVERY_API_URL = "extensions.getAddons.discovery.api_url";
+ export const PREF_RECOMMENDATION_ENABLED = "browser.discovery.enabled";
+ export const PREF_TELEMETRY_ENABLED =
+   "datareporting.healthreport.uploadEnabled";
++#endif
+ export const PRIVATE_BROWSING_PERM_NAME = "internal:privateBrowsingAllowed";
+ 
+ export const INLINE_OPTIONS_ENABLED = Services.prefs.getBoolPref(
+@@ -87,6 +97,7 @@ export const OPTIONS_TYPE_MAP = {
+     : "tab",
+ };
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ export function isDiscoverEnabled() {
+   try {
+     if (!Services.prefs.getBoolPref(PREF_DISCOVER_ENABLED)) {
+@@ -100,6 +111,7 @@ export function isDiscoverEnabled() {
+ 
+   return true;
+ }
++#endif
+ 
+ export function isBrowserNovaEnabled() {
+   return lazy.BROWSER_NOVA_ENABLED;
+@@ -833,6 +845,7 @@ export function formatUTMParams(contentAttribute, url) {
+   return parsedUrl.href;
+ }
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ // A wrapper around an item from the "results" array from AMO's discovery API.
+ // See https://addons-server.readthedocs.io/en/latest/topics/api/discovery.html
+ export class DiscoAddonWrapper {
+@@ -947,6 +960,7 @@ export var DiscoveryAPI = {
+     return results.map(details => new DiscoAddonWrapper(details));
+   },
+ };
++#endif
+ 
+ /**
+  * @param {string} [path] Optional path to append to the base AMO URL.
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons.css b/toolkit/mozapps/extensions/content/aboutaddons.css
+index 1e1eef0..7f83fd8 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons.css
++++ b/toolkit/mozapps/extensions/content/aboutaddons.css
+@@ -202,8 +202,12 @@ addon-list[type="theme"] addon-card .addon-description {
+   flex-direction: column;
+ }
+ 
++%ifdef MOZ_ADDON_RECOMMENDATIONS
+ #main > addon-list > section,
+ #main > recommended-extensions-section {
++%else
++#main > addon-list > section {
++%endif
+   display: flex;
+   flex-direction: column;
+ }
+@@ -497,6 +501,7 @@ addon-card:not([expanded]) .addon-description {
+   align-self: center;
+ }
+ 
++%ifdef MOZ_ADDON_RECOMMENDATIONS
+ /* Recommended add-ons on list views */
+ .recommended-heading {
+   margin-bottom: var(--space-medium);
+@@ -565,6 +570,7 @@ recommended-addon-card .addon-description:not(:empty) {
+ .theme-recommendation {
+   text-align: start;
+ }
++%endif
+ 
+ addon-details {
+   color: var(--text-color-deemphasized);
+@@ -866,18 +872,24 @@ addon-list[type="theme"] > moz-card {
+   max-width: var(--page-main-content-width);
+ }
+ 
++%ifdef MOZ_ADDON_RECOMMENDATIONS
+ :is(addon-list[type="theme"], recommended-themes-section > moz-card) .card {
++%else
++addon-list[type="theme"] .card {
++%endif
+   --card-border: var(--border-width) solid var(--border-color);
+   --card-box-shadow: none;
+   --card-box-shadow-hover: none;
+ }
+ 
++%ifdef MOZ_ADDON_RECOMMENDATIONS
+ recommended-themes-section > moz-card {
+   margin-block-end: var(--space-large);
+   /* Remove padding at the block start of the moz-card,
+    * visible when the accordion moz-card header is hovered */
+   --card-cover-image-padding: 0;
+ }
++%endif
+ 
+ /* Position the badged dot in the top-end (right in ltr, left in rtl)
+  * corner of the badged category icon. */
+@@ -900,10 +912,12 @@ recommended-themes-section > moz-card {
+ }
+ 
+ @media -moz-pref("browser.nova.enabled") {
++%ifdef MOZ_ADDON_RECOMMENDATIONS
+   [is="recommended-footer"] > .amo-link-container,
+   [is="recommended-extensions-footer"] > .amo-link-container,
+   [is="recommended-themes-footer"] > .amo-link-container,
+   [is="recommended-themes-footer"] > .theme-recommendation,
++%endif
+   #empty-addons-message {
+     display: none;
+   }
+@@ -912,6 +926,7 @@ recommended-themes-section > moz-card {
+     display: none;
+   }
+ 
++%ifdef MOZ_ADDON_RECOMMENDATIONS
+   [is="recommended-themes-footer"] > addons-promo {
+     /* themes cards in the themes listview have a card-wide theme preview
+      * instead of a left aligned icon as the extensions cards in the
+@@ -920,4 +935,5 @@ recommended-themes-section > moz-card {
+      * name in the theme cards right above it. */
+     --addons-promo-text-padding-inline: 0;
+   }
++%endif
+ }
 diff --git a/toolkit/mozapps/extensions/content/aboutaddons.html b/toolkit/mozapps/extensions/content/aboutaddons.html
-index e6d7b7c..367fcc3 100644
+index e6d7b7c..d3a938e 100644
 --- a/toolkit/mozapps/extensions/content/aboutaddons.html
 +++ b/toolkit/mozapps/extensions/content/aboutaddons.html
 @@ -27,10 +27,12 @@
@@ -19559,27 +20097,204 @@ index e6d7b7c..367fcc3 100644
      <script
        type="module"
        src="chrome://mozapps/content/extensions/components/addon-options.mjs"
-@@ -154,6 +158,7 @@
+@@ -134,90 +138,96 @@
        type="module"
-       src="chrome://mozapps/content/extensions/components/inline-options-browser.mjs"
+       src="chrome://mozapps/content/extensions/components/categories-box.mjs"
      ></script>
-+#ifdef MOZ_ML
++#ifdef MOZ_ADDON_RECOMMENDATIONS
      <script
        type="module"
-       src="chrome://mozapps/content/extensions/components/mlmodel-card-header-additions.mjs"
-@@ -166,6 +171,7 @@
+       src="chrome://mozapps/content/extensions/components/discovery-pane.mjs"
+     ></script>
+     <script
        type="module"
-       src="chrome://mozapps/content/extensions/components/mlmodel-list-intro.mjs"
+-      src="chrome://mozapps/content/extensions/components/drag-drop-addon-installer.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-addon-card.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/forced-colors-notice.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-addon-list.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/global-warnings.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-extensions-section.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/inline-options-browser.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-extensions-footer.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/mlmodel-card-header-additions.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-footer.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/mlmodel-card-list-additions.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-themes-footer.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/mlmodel-list-intro.mjs"
++      src="chrome://mozapps/content/extensions/components/recommended-themes-section.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/native-theme-colors-checkbox.mjs"
++      src="chrome://mozapps/content/extensions/components/taar-notice.mjs"
      ></script>
 +#endif
      <script
        type="module"
-       src="chrome://mozapps/content/extensions/components/native-theme-colors-checkbox.mjs"
+-      src="chrome://mozapps/content/extensions/components/plugin-options.mjs"
++      src="chrome://mozapps/content/extensions/components/drag-drop-addon-installer.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/proxy-context-menu.mjs"
++      src="chrome://mozapps/content/extensions/components/forced-colors-notice.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-addon-card.mjs"
++      src="chrome://mozapps/content/extensions/components/global-warnings.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-addon-list.mjs"
++      src="chrome://mozapps/content/extensions/components/inline-options-browser.mjs"
+     ></script>
++#ifdef MOZ_ML
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-extensions-section.mjs"
++      src="chrome://mozapps/content/extensions/components/mlmodel-card-header-additions.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-extensions-footer.mjs"
++      src="chrome://mozapps/content/extensions/components/mlmodel-card-list-additions.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-footer.mjs"
++      src="chrome://mozapps/content/extensions/components/mlmodel-list-intro.mjs"
+     ></script>
++#endif
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-themes-footer.mjs"
++      src="chrome://mozapps/content/extensions/components/native-theme-colors-checkbox.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/recommended-themes-section.mjs"
++      src="chrome://mozapps/content/extensions/components/plugin-options.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/search-addons.mjs"
++      src="chrome://mozapps/content/extensions/components/proxy-context-menu.mjs"
+     ></script>
++
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/smartwindow-themes-notice.mjs"
++      src="chrome://mozapps/content/extensions/components/search-addons.mjs"
+     ></script>
+     <script
+       type="module"
+-      src="chrome://mozapps/content/extensions/components/taar-notice.mjs"
++      src="chrome://mozapps/content/extensions/components/smartwindow-themes-notice.mjs"
+     ></script>
++
+     <script
+       type="module"
+       src="chrome://mozapps/content/extensions/components/theme-preview.mjs"
+diff --git a/toolkit/mozapps/extensions/content/aboutaddons.mjs b/toolkit/mozapps/extensions/content/aboutaddons.mjs
+index 172562c..dd4dec3 100644
+--- a/toolkit/mozapps/extensions/content/aboutaddons.mjs
++++ b/toolkit/mozapps/extensions/content/aboutaddons.mjs
+@@ -27,12 +27,14 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   recordDetailsViewTelemetry: "chrome://global/content/ml/Utils.sys.mjs",
+ });
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ XPCOMUtils.defineLazyPreferenceGetter(
+   lazy,
+   "LIST_RECOMMENDATIONS_ENABLED",
+   "extensions.htmlaboutaddons.recommendations.enabled",
+   false
+ );
++#endif
+ 
+ const DISABLED_THEMES_EXPANDED_PREF =
+   "extensions.htmlaboutaddons.themes-listview.disabled-themes-expanded";
+@@ -108,6 +110,7 @@ gViewController.defineView("list", async type => {
+   list.setSections(sections);
+   frag.appendChild(list);
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   // Show recommendations for themes and extensions.
+   if (
+     lazy.LIST_RECOMMENDATIONS_ENABLED &&
+@@ -123,6 +126,7 @@ gViewController.defineView("list", async type => {
+     recommendations.render();
+     frag.appendChild(recommendations);
+   }
++#endif
+ 
+   await list.render();
+ 
+@@ -204,12 +208,14 @@ gViewController.defineView("updates", async param => {
+   return list;
+ });
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ gViewController.defineView("discover", async () => {
+   let discopane = document.createElement("discovery-pane");
+   discopane.render();
+   await document.l10n.translateFragment(discopane);
+   return discopane;
+ });
++#endif
+ 
+ gViewController.defineView("shortcuts", async extensionId => {
+   // Force the extension category to be selected, in the case of a reload,
 diff --git a/toolkit/mozapps/extensions/content/components/categories-box.mjs b/toolkit/mozapps/extensions/content/components/categories-box.mjs
-index 9633f74..5cff909 100644
+index 9633f74..bfeca8b 100644
 --- a/toolkit/mozapps/extensions/content/components/categories-box.mjs
 +++ b/toolkit/mozapps/extensions/content/components/categories-box.mjs
-@@ -91,14 +91,18 @@ const CATEGORIES = [
+@@ -13,7 +13,9 @@ import "chrome://global/content/elements/moz-page-nav.mjs";
+ import {
+   AddonManagerListenerHandler,
+   getUpdateInstall,
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   isDiscoverEnabled,
++#endif
+   isManualUpdate,
+   openAboutSettingsInTab,
+   PREF_UI_LASTCATEGORY,
+@@ -34,6 +36,7 @@ const { AppConstants } = ChromeUtils.importESModule(
+ // Each of the titleL10nId points to a fluent string that reference the
+ // l10nId, and so they points to the same localized strings.
+ const CATEGORIES = [
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+   {
+     name: "discover",
+     viewId: "addons://discover/",
+@@ -43,6 +46,7 @@ const CATEGORIES = [
+     titleL10nId: "addon-category-discover-title",
+     defaultHidden: true,
+   },
++#endif
+   {
+     name: "extension",
+     viewId: "addons://list/extension",
+@@ -91,14 +95,18 @@ const CATEGORIES = [
      titleL10nId: "addon-category-sitepermission-title",
      defaultHidden: true,
    },
@@ -19606,6 +20321,129 @@ index 9633f74..5cff909 100644
    {
      name: "available-updates",
      viewId: "addons://updates/available",
+@@ -276,13 +284,13 @@ class CategoriesBox extends MozLitElement {
+ 
+   // Private methods.
+ 
+-  #isBadgedCategory(category) {
++#literal   #isBadgedCategory(category) {
+     return (
+       category.name === "available-updates" && this._availableUpdatesCount > 0
+     );
+   }
+ 
+-  #categoryButtonBadgeTemplate(category) {
++#literal   #categoryButtonBadgeTemplate(category) {
+     if (!this.#isBadgedCategory(category)) {
+       return nothing;
+     }
+@@ -290,7 +298,7 @@ class CategoriesBox extends MozLitElement {
+     return html`<span class="category-badge">${badgeCount}</span>`;
+   }
+ 
+-  #categoryButtonTemplate(category) {
++#literal   #categoryButtonTemplate(category) {
+     return html`<moz-page-nav-button
+       id="category-${category.name}"
+       view=${category.name}
+@@ -333,7 +341,7 @@ class CategoriesBox extends MozLitElement {
+     this._availableUpdatesCount = count;
+   }
+ 
+-  #selectByViewId(viewId) {
++#literal   #selectByViewId(viewId) {
+     const name = VIEW_ID_TO_NAME.get(viewId);
+     if (name) {
+       const hidden = new Set(this._hiddenCategories);
+@@ -345,7 +353,7 @@ class CategoriesBox extends MozLitElement {
+     }
+   }
+ 
+-  #handleButtonKeyDown(e) {
++#literal   #handleButtonKeyDown(e) {
+     // NOTE: On Linux browser_history_navigation.js seems to be hitting a failure
+     // due to moz-page-nav's internal keydown handler intercepts all arrow keys
+     // regardless of modifiers. As a short term workaround this helper is stopping
+@@ -369,14 +377,14 @@ class CategoriesBox extends MozLitElement {
+     }
+   }
+ 
+-  #handleChangeView(e) {
++#literal   #handleChangeView(e) {
+     const viewId = NAME_TO_VIEW_ID.get(e.target.view);
+     if (viewId) {
+       gViewController.loadView(viewId);
+     }
+   }
+ 
+-  #handlePreferencesButton(e) {
++#literal   #handlePreferencesButton(e) {
+     // NOTE: When the preferences button is clicked, it is currently
+     // expected that we would switch to an existing about:settings or
+     // an about:preferences tab (and browser_sidebar_preferences_button.js
+@@ -391,26 +399,28 @@ class CategoriesBox extends MozLitElement {
+     }
+   }
+ 
+-  #shouldHideCategory(name) {
++#literal   #shouldHideCategory(name) {
+     return Services.prefs.getBoolPref(`extensions.ui.${name}.hidden`, true);
+   }
+ 
+-  #setShouldHideCategory(name, hide) {
++#literal   #setShouldHideCategory(name, hide) {
+     Services.prefs.setBoolPref(`extensions.ui.${name}.hidden`, hide);
+   }
+ 
+-  #isCategoryVisible(category) {
++#literal   #isCategoryVisible(category) {
+     const { defaultHidden, name } = category;
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+     if (name === "discover") {
+       return isDiscoverEnabled();
+     }
++#endif
+     if (!defaultHidden) {
+       return true;
+     }
+     return AddonManager.hasAddonType(name) && !this.#shouldHideCategory(name);
+   }
+ 
+-  #recomputeInitialHiddenCategories() {
++#literal   #recomputeInitialHiddenCategories() {
+     return new Set(
+       CATEGORIES.filter(category => !this.#isCategoryVisible(category)).map(
+         category => category.name
+diff --git a/toolkit/mozapps/extensions/content/view-controller.mjs b/toolkit/mozapps/extensions/content/view-controller.mjs
+index f294952..f7a332f 100644
+--- a/toolkit/mozapps/extensions/content/view-controller.mjs
++++ b/toolkit/mozapps/extensions/content/view-controller.mjs
+@@ -2,7 +2,9 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++#ifdef MOZ_ADDON_RECOMMENDATIONS
+ import { isDiscoverEnabled } from "./aboutaddons-utils.mjs";
++#endif
+ import { ScrollOffsets } from "chrome://global/content/ScrollOffsets.mjs";
+ 
+ // Used by external callers to load a specific view into the manager
+@@ -17,10 +19,12 @@ export var gViewController = {
+   currentViewId: null,
+   readyForLoadView: false,
+   get defaultViewId() {
+-    if (!isDiscoverEnabled()) {
+-      return "addons://list/extension";
++#ifdef MOZ_ADDON_RECOMMENDATIONS
++    if (isDiscoverEnabled()) {
++      return "addons://discover/";
+     }
+-    return "addons://discover/";
++#endif
++    return "addons://list/extension";
+   },
+   isLoading: true,
+   views: {},
 diff --git a/toolkit/mozapps/extensions/extensions.manifest b/toolkit/mozapps/extensions/extensions.manifest
 index abb82ca..1903e9e 100644
 --- a/toolkit/mozapps/extensions/extensions.manifest
@@ -19640,23 +20478,24 @@ index 2d89b84..90864cd 100644
 +if CONFIG["MOZ_ML"] and CONFIG["MOZ_WIDGET_TOOLKIT"] != "android":
 +    EXTRA_JS_MODULES.addons += ["ModelHubProvider.sys.mjs"]
 diff --git a/toolkit/mozapps/extensions/jar.mn b/toolkit/mozapps/extensions/jar.mn
-index d2bec0b..505b7b0 100644
+index d2bec0b..be23ce7 100644
 --- a/toolkit/mozapps/extensions/jar.mn
 +++ b/toolkit/mozapps/extensions/jar.mn
-@@ -6,13 +6,53 @@ toolkit.jar:
+@@ -6,15 +6,59 @@ toolkit.jar:
  % content mozapps %content/mozapps/
  #ifndef MOZ_GECKOVIEW
    content/mozapps/extensions/OpenH264-license.txt               (content/OpenH264-license.txt)
 -  content/mozapps/extensions/aboutaddons.html                   (content/aboutaddons.html)
+-  content/mozapps/extensions/aboutaddons.mjs                    (content/aboutaddons.mjs)
+-  content/mozapps/extensions/aboutaddons-utils.mjs              (content/aboutaddons-utils.mjs)
+-  content/mozapps/extensions/aboutaddons.css                    (content/aboutaddons.css)
 +* content/mozapps/extensions/aboutaddons.html                   (content/aboutaddons.html)
-   content/mozapps/extensions/aboutaddons.mjs                    (content/aboutaddons.mjs)
-   content/mozapps/extensions/aboutaddons-utils.mjs              (content/aboutaddons-utils.mjs)
-   content/mozapps/extensions/aboutaddons.css                    (content/aboutaddons.css)
++* content/mozapps/extensions/aboutaddons.mjs                    (content/aboutaddons.mjs)
++* content/mozapps/extensions/aboutaddons-utils.mjs              (content/aboutaddons-utils.mjs)
++* content/mozapps/extensions/aboutaddons.css                    (content/aboutaddons.css)
    content/mozapps/extensions/abuse-reports.mjs                  (content/abuse-reports.mjs)
    content/mozapps/extensions/components                         (content/components/*.css)
-+#ifdef MOZ_ML
-   content/mozapps/extensions/components                         (content/components/*.mjs)
-+#else
+-  content/mozapps/extensions/components                         (content/components/*.mjs)
 +  content/mozapps/extensions/components/aboutaddons-themes-mode.mjs (content/components/aboutaddons-themes-mode.mjs)
 +  content/mozapps/extensions/components/aboutaddons-themes-picker.mjs (content/components/aboutaddons-themes-picker.mjs)
 +  content/mozapps/extensions/components/aboutaddons-themes-pickers.mjs (content/components/aboutaddons-themes-pickers.mjs)
@@ -19671,8 +20510,7 @@ index d2bec0b..505b7b0 100644
 +  content/mozapps/extensions/components/addon-sitepermissions-list.mjs (content/components/addon-sitepermissions-list.mjs)
 +  content/mozapps/extensions/components/addon-updates-message.mjs (content/components/addon-updates-message.mjs)
 +  content/mozapps/extensions/components/addons-promo.mjs (content/components/addons-promo.mjs)
-+  content/mozapps/extensions/components/categories-box.mjs (content/components/categories-box.mjs)
-+  content/mozapps/extensions/components/discovery-pane.mjs (content/components/discovery-pane.mjs)
++* content/mozapps/extensions/components/categories-box.mjs (content/components/categories-box.mjs)
 +  content/mozapps/extensions/components/drag-drop-addon-installer.mjs (content/components/drag-drop-addon-installer.mjs)
 +  content/mozapps/extensions/components/forced-colors-notice.mjs (content/components/forced-colors-notice.mjs)
 +  content/mozapps/extensions/components/global-warnings.mjs (content/components/global-warnings.mjs)
@@ -19681,6 +20519,18 @@ index d2bec0b..505b7b0 100644
 +  content/mozapps/extensions/components/native-theme-colors-checkbox.mjs (content/components/native-theme-colors-checkbox.mjs)
 +  content/mozapps/extensions/components/plugin-options.mjs (content/components/plugin-options.mjs)
 +  content/mozapps/extensions/components/proxy-context-menu.mjs (content/components/proxy-context-menu.mjs)
++  content/mozapps/extensions/components/search-addons.mjs (content/components/search-addons.mjs)
++  content/mozapps/extensions/components/smartwindow-themes-notice.mjs (content/components/smartwindow-themes-notice.mjs)
++  content/mozapps/extensions/components/theme-preview.mjs (content/components/theme-preview.mjs)
++  content/mozapps/extensions/components/update-release-notes.mjs (content/components/update-release-notes.mjs)
++#ifdef MOZ_ML
++  content/mozapps/extensions/components/addon-mlmodel-details.mjs (content/components/addon-mlmodel-details.mjs)
++  content/mozapps/extensions/components/mlmodel-card-header-additions.mjs (content/components/mlmodel-card-header-additions.mjs)
++  content/mozapps/extensions/components/mlmodel-card-list-additions.mjs (content/components/mlmodel-card-list-additions.mjs)
++  content/mozapps/extensions/components/mlmodel-list-intro.mjs (content/components/mlmodel-list-intro.mjs)
++#endif
++#ifdef MOZ_ADDON_RECOMMENDATIONS
++  content/mozapps/extensions/components/discovery-pane.mjs (content/components/discovery-pane.mjs)
 +  content/mozapps/extensions/components/recommended-addon-card.mjs (content/components/recommended-addon-card.mjs)
 +  content/mozapps/extensions/components/recommended-addon-list.mjs (content/components/recommended-addon-list.mjs)
 +  content/mozapps/extensions/components/recommended-extensions-footer.mjs (content/components/recommended-extensions-footer.mjs)
@@ -19689,15 +20539,14 @@ index d2bec0b..505b7b0 100644
 +  content/mozapps/extensions/components/recommended-section.mjs (content/components/recommended-section.mjs)
 +  content/mozapps/extensions/components/recommended-themes-footer.mjs (content/components/recommended-themes-footer.mjs)
 +  content/mozapps/extensions/components/recommended-themes-section.mjs (content/components/recommended-themes-section.mjs)
-+  content/mozapps/extensions/components/search-addons.mjs (content/components/search-addons.mjs)
-+  content/mozapps/extensions/components/smartwindow-themes-notice.mjs (content/components/smartwindow-themes-notice.mjs)
 +  content/mozapps/extensions/components/taar-notice.mjs (content/components/taar-notice.mjs)
-+  content/mozapps/extensions/components/theme-preview.mjs (content/components/theme-preview.mjs)
-+  content/mozapps/extensions/components/update-release-notes.mjs (content/components/update-release-notes.mjs)
 +#endif
    content/mozapps/extensions/shortcuts.css                      (content/shortcuts.css)
-   content/mozapps/extensions/view-controller.mjs                (content/view-controller.mjs)
+-  content/mozapps/extensions/view-controller.mjs                (content/view-controller.mjs)
++* content/mozapps/extensions/view-controller.mjs                (content/view-controller.mjs)
  
+ % resource default-theme %content/mozapps/extensions/default-theme/
+   content/mozapps/extensions/default-theme                      (default-theme/*.svg)
 diff --git a/toolkit/themes/shared/desktop-jar.inc.mn b/toolkit/themes/shared/desktop-jar.inc.mn
 index 88fae08..b268276 100644
 --- a/toolkit/themes/shared/desktop-jar.inc.mn
