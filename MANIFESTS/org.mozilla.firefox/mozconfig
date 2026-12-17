@@ -18,7 +18,7 @@ ac_add_options --disable-more-from-mozilla
 ac_add_options --disable-addon-recommendations
 ac_add_options --disable-newtab
 ac_add_options --disable-quicksuggest
-ac_add_options --disable-password-rules
+ac_add_options --disable-password-manager
 ac_add_options --disable-firefox-relay
 ac_add_options --disable-form-autofill
 ac_add_options --disable-places-library
