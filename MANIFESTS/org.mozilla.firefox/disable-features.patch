@@ -13961,10 +13961,10 @@ index 728c6b1..725359a 100644
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.tabbrowser += ["Tabbrowser.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..0d0a382
+index 0000000..780cd22
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,425 @@
+@@ -0,0 +1,434 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -14034,6 +14034,7 @@ index 0000000..0d0a382
 +  Assert.ok(!("@mozilla.org/login-manager;1" in Cc));
 +  Assert.ok("@mozilla.org/passwordmanager/authpromptfactory;1" in Cc);
 +  Assert.ok(!("@mozilla.org/weave/service;1" in Cc));
++  Assert.ok(!("@mozilla.org/browser/synced-bookmarks-merger;1" in Cc));
 +  Assert.ok(!("@mozilla.org/network/protocol/about;1?what=sync-log" in Cc));
 +  for (const uri of [
 +    "chrome://browser/content/places/places.xhtml",
@@ -14063,8 +14064,10 @@ index 0000000..0d0a382
 +    "resource://gre/modules/PasswordRulesManager.sys.mjs",
 +    "resource://gre/modules/shared/PasswordRulesParser.sys.mjs",
 +    "resource://services-sync/main.sys.mjs",
++    "resource://gre/modules/SyncedBookmarksMirror.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustTabs.sys.mjs",
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustSync15.sys.mjs",
 +    "moz-src:///browser/components/urlbar/QuickSuggest.sys.mjs",
 +    "moz-src:///browser/components/urlbar/UrlbarProviderQuickSuggest.sys.mjs",
 +    "resource://gre/modules/ContentRelevancyManager.sys.mjs",
@@ -14116,6 +14119,12 @@ index 0000000..0d0a382
 +
 +
 +add_task(async function test_extension_storage_works_without_accounts() {
++  const bindings = ChromeUtils.importESModule(
++    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustWebextstorage.sys.mjs"
++  );
++  Assert.ok(!("WebExtStorageBridgedEngine" in bindings));
++  Assert.ok(!("bridgedEngine" in bindings.WebExtStorageStore.prototype));
++  Assert.ok(!("getSyncedChanges" in bindings.WebExtStorageStore.prototype));
 +  const { extensionStorageSync } = ChromeUtils.importESModule(
 +    "resource://gre/modules/ExtensionStorageSync.sys.mjs"
 +  );
@@ -17754,6 +17763,246 @@ index 2fc8928..1207367 100644
 +
 +if CONFIG["MOZ_PASSWORD_MANAGER"]:
 +    FINAL_TARGET_FILES.defaults.settings.main += ["password-recipes.json"]
+diff --git a/third_party/application-services/components/webext-storage/Cargo.toml b/third_party/application-services/components/webext-storage/Cargo.toml
+index 3eb747b..fd43b96 100644
+--- a/third_party/application-services/components/webext-storage/Cargo.toml
++++ b/third_party/application-services/components/webext-storage/Cargo.toml
+@@ -7,7 +7,8 @@ license = "MPL-2.0"
+ exclude = ["/android"]
+ 
+ [features]
+-default = []
++default = ["sync"]
++sync = ["dep:sync15", "dep:sync-guid", "rusqlite/functions"]
+ 
+ [dependencies]
+ anyhow = "1.0"
+@@ -17,13 +18,13 @@ ffi-support = "0.4"
+ interrupt-support = { path = "../support/interrupt" }
+ lazy_static = "1.4"
+ parking_lot = ">=0.11,<=0.12"
+-rusqlite = { version = "0.37.0", features = ["functions", "bundled", "serde_json", "unlock_notify"] }
++rusqlite = { version = "0.37.0", features = ["bundled", "serde_json", "unlock_notify"] }
+ serde = "1"
+ serde_json = "1"
+ serde_derive = "1"
+ sql-support = { path = "../support/sql" }
+-sync15 = {path = "../../components/sync15", features=["sync-engine"]}
+-sync-guid = { path = "../support/guid", features = ["rusqlite_support", "random"] }
++sync15 = { path = "../sync15", features = ["sync-engine"], optional = true }
++sync-guid = { path = "../support/guid", features = ["rusqlite_support", "random"], optional = true }
+ uniffi = { version = "0.32" }
+ url = { version = "2.1", features = ["serde"] }
+ 
+diff --git a/third_party/application-services/components/webext-storage/build.rs b/third_party/application-services/components/webext-storage/build.rs
+index 77d3a9e..66bd068 100644
+--- a/third_party/application-services/components/webext-storage/build.rs
++++ b/third_party/application-services/components/webext-storage/build.rs
+@@ -2,7 +2,34 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++use std::{env, fs};
++
+ fn main() {
+     println!("cargo:rerun-if-changed=build.rs");
+-    uniffi::generate_scaffolding("./src/webext-storage.udl").unwrap();
++    println!("cargo:rerun-if-changed=src/webext-storage.udl.in");
++
++    let mut udl = String::new();
++    let mut in_sync_block = false;
++    for line in include_str!("src/webext-storage.udl.in").lines() {
++        match line {
++            "#ifdef SYNC" => {
++                assert!(!in_sync_block, "Nested sync block in UDL");
++                in_sync_block = true;
++            }
++            "#endif" => {
++                assert!(in_sync_block, "Unmatched sync block in UDL");
++                in_sync_block = false;
++            }
++            _ if !in_sync_block || cfg!(feature = "sync") => {
++                udl.push_str(line);
++                udl.push('\n');
++            }
++            _ => {}
++        }
++    }
++    assert!(!in_sync_block, "Unclosed sync block in UDL");
++
++    let path = format!("{}/webext-storage.udl", env::var("OUT_DIR").unwrap());
++    fs::write(&path, udl).unwrap();
++    uniffi::generate_scaffolding_for_crate(path.as_str(), "webext_storage").unwrap();
+ }
+diff --git a/third_party/application-services/components/webext-storage/src/db.rs b/third_party/application-services/components/webext-storage/src/db.rs
+index 53cf6c4..04603bd 100644
+--- a/third_party/application-services/components/webext-storage/src/db.rs
++++ b/third_party/application-services/components/webext-storage/src/db.rs
+@@ -141,6 +141,7 @@ impl AsRef<SqlInterruptHandle> for ThreadSafeStorageDb {
+     }
+ }
+ 
++#[cfg(feature = "sync")]
+ pub(crate) mod sql_fns {
+     use rusqlite::{functions::Context, Result};
+     use sync_guid::Guid as SyncGuid;
+diff --git a/third_party/application-services/components/webext-storage/src/error.rs b/third_party/application-services/components/webext-storage/src/error.rs
+index 1b4da6e..d086589 100644
+--- a/third_party/application-services/components/webext-storage/src/error.rs
++++ b/third_party/application-services/components/webext-storage/src/error.rs
+@@ -88,6 +88,7 @@ pub enum Error {
+     #[error("The storage database has been closed")]
+     DatabaseConnectionClosed,
+ 
++    #[cfg(feature = "sync")]
+     #[error("Sync Error: {0}")]
+     SyncError(String),
+ }
+diff --git a/third_party/application-services/components/webext-storage/src/lib.rs b/third_party/application-services/components/webext-storage/src/lib.rs
+index 612d808..82e010f 100644
+--- a/third_party/application-services/components/webext-storage/src/lib.rs
++++ b/third_party/application-services/components/webext-storage/src/lib.rs
+@@ -12,11 +12,13 @@ mod ffi;
+ mod migration;
+ mod schema;
+ pub mod store;
++#[cfg(feature = "sync")]
+ mod sync;
+ 
+ pub use migration::MigrationInfo;
+ 
+ // We publish some constants from non-public modules.
++#[cfg(feature = "sync")]
+ pub use sync::STORAGE_VERSION;
+ 
+ pub use api::SYNC_MAX_ITEMS;
+@@ -25,6 +27,7 @@ pub use api::SYNC_QUOTA_BYTES_PER_ITEM;
+ 
+ pub use crate::error::{QuotaReason, WebExtStorageApiError};
+ pub use crate::store::WebExtStorageStore;
++#[cfg(feature = "sync")]
+ pub use crate::sync::{bridge::WebExtStorageBridgedEngine, SyncedExtensionChange};
+ pub use api::UsageInfo;
+ pub use api::{StorageChanges, StorageValueChange};
+diff --git a/third_party/application-services/components/webext-storage/src/schema.rs b/third_party/application-services/components/webext-storage/src/schema.rs
+index db65e8b..1fe57a5 100644
+--- a/third_party/application-services/components/webext-storage/src/schema.rs
++++ b/third_party/application-services/components/webext-storage/src/schema.rs
+@@ -2,14 +2,18 @@
+  * License, v. 2.0. If a copy of the MPL was not distributed with this
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
++#[cfg(feature = "sync")]
+ use crate::db::sql_fns;
+-use crate::error::{debug, Result};
++use crate::error::debug;
++#[cfg(any(feature = "sync", test))]
++use crate::error::Result;
+ use rusqlite::{Connection, Transaction};
+ use sql_support::open_database::{
+     ConnectionInitializer as MigrationLogic, Error as MigrationError, Result as MigrationResult,
+ };
+ 
+ const CREATE_SCHEMA_SQL: &str = include_str!("../sql/create_schema.sql");
++#[cfg(feature = "sync")]
+ const CREATE_SYNC_TEMP_TABLES_SQL: &str = include_str!("../sql/create_sync_temp_tables.sql");
+ 
+ pub struct WebExtMigrationLogin;
+@@ -28,6 +32,7 @@ impl MigrationLogic for WebExtMigrationLogin {
+             PRAGMA foreign_keys = ON;
+         ";
+         conn.execute_batch(initial_pragmas)?;
++        #[cfg(feature = "sync")]
+         define_functions(conn)?;
+         conn.set_prepared_statement_cache_capacity(128);
+         Ok(())
+@@ -47,6 +52,7 @@ impl MigrationLogic for WebExtMigrationLogin {
+     }
+ }
+ 
++#[cfg(feature = "sync")]
+ fn define_functions(c: &Connection) -> MigrationResult<()> {
+     use rusqlite::functions::FunctionFlags;
+     c.create_scalar_function(
+@@ -75,6 +81,7 @@ fn upgrade_from_1(db: &Connection) -> MigrationResult<()> {
+ // Note that we expect this to be called before and after a sync - before to
+ // ensure we are syncing with a clean state, after to be good memory citizens
+ // given the temp tables are in memory.
++#[cfg(feature = "sync")]
+ pub fn create_empty_sync_temp_tables(db: &Connection) -> Result<()> {
+     debug!("Initializing sync temp tables");
+     db.execute_batch(CREATE_SYNC_TEMP_TABLES_SQL)?;
+@@ -100,6 +107,7 @@ mod tests {
+     }
+ 
+     #[test]
++    #[cfg(feature = "sync")]
+     fn test_create_empty_sync_temp_tables_twice() {
+         let db = new_mem_db();
+         let conn = db.get_connection().expect("should retrieve connection");
+diff --git a/third_party/application-services/components/webext-storage/src/store.rs b/third_party/application-services/components/webext-storage/src/store.rs
+index dfe0eec..9971efb 100644
+--- a/third_party/application-services/components/webext-storage/src/store.rs
++++ b/third_party/application-services/components/webext-storage/src/store.rs
+@@ -6,6 +6,7 @@ use crate::api::{self, StorageChanges};
+ use crate::db::{StorageDb, ThreadSafeStorageDb};
+ use crate::error::*;
+ use crate::migration::{migrate, MigrationInfo};
++#[cfg(feature = "sync")]
+ use crate::sync;
+ use std::path::Path;
+ use std::sync::Arc;
+@@ -149,6 +150,7 @@ impl WebExtStorageStore {
+     /// and can be used to notify observers of the StorageArea of the changes
+     /// that were applied.
+     /// The result is a Vec of already JSON stringified changes.
++    #[cfg(feature = "sync")]
+     pub fn get_synced_changes(&self) -> Result<Vec<sync::SyncedExtensionChange>> {
+         let db = self.db.lock();
+         sync::get_synced_changes(&db)
+diff --git a/third_party/application-services/components/webext-storage/src/webext-storage.udl b/third_party/application-services/components/webext-storage/src/webext-storage.udl.in
+similarity index 97%
+rename from third_party/application-services/components/webext-storage/src/webext-storage.udl
+rename to third_party/application-services/components/webext-storage/src/webext-storage.udl.in
+index 991fa46..77ea079 100644
+--- a/third_party/application-services/components/webext-storage/src/webext-storage.udl
++++ b/third_party/application-services/components/webext-storage/src/webext-storage.udl.in
+@@ -22,11 +22,13 @@ interface WebExtStorageApiError {
+     QuotaError(QuotaReason reason);
+ };
+ 
++#ifdef SYNC
+ dictionary SyncedExtensionChange {
+     string ext_id;
+     string changes;
+ };
+ 
++#endif
+ dictionary StorageValueChange {
+     string key;
+     JsonValue? old_value;
+@@ -62,13 +64,16 @@ interface WebExtStorageStore {
+     [Throws=WebExtStorageApiError]
+     StorageChanges clear([ByRef] string ext_id);
+ 
++#ifdef SYNC
+     [Self=ByArc]
+     WebExtStorageBridgedEngine bridged_engine();
+ 
+     [Throws=WebExtStorageApiError]
+     sequence<SyncedExtensionChange> get_synced_changes();
++#endif
+ };
+ 
++#ifdef SYNC
+ // Note the canonical docs for this are in https://github.com/mozilla/application-services/blob/main/components/sync15/src/engine/bridged_engine.rs
+ // NOTE: all timestamps here are milliseconds.
+ interface WebExtStorageBridgedEngine {
+@@ -108,3 +113,4 @@ interface WebExtStorageBridgedEngine {
+     [Throws=WebExtStorageApiError]
+     void wipe();
+ };
++#endif
 diff --git a/third_party/libwebrtc/AUTHORS b/third_party/libwebrtc/AUTHORS
 index 2cd623f..8e6f6f7 100644
 --- a/third_party/libwebrtc/AUTHORS
@@ -20974,11 +21223,60 @@ index 18fa72c..2957d67 100644
  ]
 +
 +OBJDIR_PP_FILES["dist/bin/moz-src"].toolkit.components.pictureinpicture += ["PictureInPicture.sys.mjs"]
+diff --git a/toolkit/components/places/components.conf b/toolkit/components/places/components.conf
+index 3f41d42..9588b53 100644
+--- a/toolkit/components/places/components.conf
++++ b/toolkit/components/places/components.conf
+@@ -102,13 +102,6 @@ Classes = [
+         },
+     },
+ 
+-    {
+-        'cid': '{7d47b41d-7cc5-4882-b293-d8f3f3b48b46}',
+-        'contract_ids': ['@mozilla.org/browser/synced-bookmarks-merger;1'],
+-        'type': 'mozISyncedBookmarksMerger',
+-        'headers': ['mozilla/places/SyncedBookmarksMirror.h'],
+-        'constructor': 'mozilla::places::NewSyncedBookmarksMerger',
+-    },
+ 
+     {
+         'name': 'PlacesPreviewsHelper',
+@@ -126,3 +119,14 @@ Classes = [
+         'categories': {'places-init-complete': 'PlacesFrecencyRecalculator'},
+     },
+ ]
++
++if buildconfig.substs['MOZ_SERVICES_SYNC']:
++    Classes += [
++        {
++            'cid': '{7d47b41d-7cc5-4882-b293-d8f3f3b48b46}',
++            'contract_ids': ['@mozilla.org/browser/synced-bookmarks-merger;1'],
++            'type': 'mozISyncedBookmarksMerger',
++            'headers': ['mozilla/places/SyncedBookmarksMirror.h'],
++            'constructor': 'mozilla::places::NewSyncedBookmarksMerger',
++        },
++    ]
 diff --git a/toolkit/components/places/moz.build b/toolkit/components/places/moz.build
-index 71e4269..00fca73 100644
+index 71e4269..1a73a07 100644
 --- a/toolkit/components/places/moz.build
 +++ b/toolkit/components/places/moz.build
-@@ -88,8 +88,6 @@ if CONFIG["MOZ_PLACES"]:
+@@ -16,7 +16,6 @@ if CONFIG["MOZ_PLACES"]:
+         "mozIAsyncHistory.idl",
+         "mozIPlacesAutoComplete.idl",
+         "mozIPlacesPendingOperation.idl",
+-        "mozISyncedBookmarksMirror.idl",
+         "nsIFaviconService.idl",
+         "nsINavBookmarksService.idl",
+         "nsIPlacesPreviewsHelperService.idl",
+@@ -34,7 +33,6 @@ if CONFIG["MOZ_PLACES"]:
+         "nsFaviconService.h",
+         "PageIconProtocolHandler.h",
+         "Shutdown.h",
+-        "SyncedBookmarksMirror.h",
+     ]
+ 
+     SOURCE_HEADERS += [
+@@ -88,15 +86,17 @@ if CONFIG["MOZ_PLACES"]:
          "PlacesFrecencyRecalculator.sys.mjs",
          "PlacesPreviews.sys.mjs",
          "PlacesQuery.sys.mjs",
@@ -20987,7 +21285,19 @@ index 71e4269..00fca73 100644
          "PlacesSyncUtils.sys.mjs",
          "PlacesTransactions.sys.mjs",
          "PlacesUtils.sys.mjs",
-@@ -107,3 +105,9 @@ include("/ipc/chromium/chromium-config.mozbuild")
+-        "SyncedBookmarksMirror.sys.mjs",
+         "TaggingService.sys.mjs",
+     ]
+ 
++    if CONFIG["MOZ_SERVICES_SYNC"]:
++        XPIDL_SOURCES += ["mozISyncedBookmarksMirror.idl"]
++        EXPORTS.mozilla.places += ["SyncedBookmarksMirror.h"]
++        EXTRA_JS_MODULES += ["SyncedBookmarksMirror.sys.mjs"]
++
+     XPCOM_MANIFESTS += [
+         "components.conf",
+     ]
+@@ -107,3 +107,9 @@ include("/ipc/chromium/chromium-config.mozbuild")
  
  with Files("**"):
      BUG_COMPONENT = ("Toolkit", "Places")
@@ -20997,6 +21307,24 @@ index 71e4269..00fca73 100644
 +        "PlacesSemanticHistoryDatabase.sys.mjs",
 +        "PlacesSemanticHistoryManager.sys.mjs",
 +    ]
+diff --git a/toolkit/components/places/tests/moz.build b/toolkit/components/places/tests/moz.build
+index 80c4fe5..c54f81e 100644
+--- a/toolkit/components/places/tests/moz.build
++++ b/toolkit/components/places/tests/moz.build
+@@ -17,10 +17,12 @@ XPCSHELL_TESTS_MANIFESTS += [
+     "maintenance/xpcshell.toml",
+     "migration/xpcshell.toml",
+     "queries/xpcshell.toml",
+-    "sync/xpcshell.toml",
+     "unit/xpcshell.toml",
+ ]
+ 
++if CONFIG["MOZ_SERVICES_SYNC"]:
++    XPCSHELL_TESTS_MANIFESTS += ["sync/xpcshell.toml"]
++
+ BROWSER_CHROME_MANIFESTS += [
+     "browser/browser.toml",
+     "browser/performance/perftest.toml",
 diff --git a/toolkit/components/prompts/content/commonDialog.js b/toolkit/components/prompts/content/commonDialog.js
 index a15c3b3..11fe973 100644
 --- a/toolkit/components/prompts/content/commonDialog.js
@@ -21694,7 +22022,7 @@ index 08c587a..77bd06f 100644
  XPCSHELL_TESTS_MANIFESTS += ["tests/unit/xpcshell.toml"]
  
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml b/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
-index d3345a0..db0404c 100644
+index d3345a0..1cb4760 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
 +++ b/toolkit/components/uniffi-bindgen-gecko-js/components/Cargo.toml
 @@ -18,28 +18,35 @@ harness = false
@@ -21714,9 +22042,10 @@ index d3345a0..db0404c 100644
  search = "0.1"
 -suggest = "0.1"
 -relevancy = "0.1"
+-webext-storage = "0.1"
 +suggest = { version = "0.1", optional = true }
 +relevancy = { version = "0.1", optional = true }
- webext-storage = "0.1"
++webext-storage = { version = "0.1", default-features = false }
  error-support = { version = "0.1" }
  tracing-support = "0.1"
 -logins = { version = "0.1", features = ["keydb", "allow_empty_passwords", "ignore_form_action_origin_validation_errors", "perform_additional_origin_fixups", "fixup_invalid_guids"] }
@@ -21739,10 +22068,160 @@ index d3345a0..db0404c 100644
 +ads = ["dep:ads-client", "contextual_services"]
 +contextual_services = ["dep:context_id"]
 +quicksuggest = ["dep:relevancy", "dep:suggest", "contextual_services"]
-+sync = ["dep:tabs"]
++sync = ["dep:tabs", "webext-storage/sync"]
  # Should we depend on xpcom crates?
  xpcom = []
  mozbuild = ["dep:rc_crypto"]
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustWebextstorage.sys.mjs b/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustWebextstorage.sys.mjs
+index bee2233..a74849a 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustWebextstorage.sys.mjs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustWebextstorage.sys.mjs
+@@ -326,6 +326,7 @@ export class FfiConverterTypeStorageChanges extends FfiConverterArrayBuffer {
+ /**
+  * SyncedExtensionChange
+  */
++#ifdef MOZ_SERVICES_SYNC
+ export class SyncedExtensionChange {
+     constructor(
+         {
+@@ -369,8 +370,11 @@ export class SyncedExtensionChange {
+         )
+     }
+ }
++#endif
++
+ 
+ // Export the FFIConverter object to make external types work.
++#ifdef MOZ_SERVICES_SYNC
+ export class FfiConverterTypeSyncedExtensionChange extends FfiConverterArrayBuffer {
+     static read(dataStream) {
+         return new SyncedExtensionChange({
+@@ -413,6 +417,8 @@ export class FfiConverterTypeSyncedExtensionChange extends FfiConverterArrayBuff
+         }
+     }
+ }
++#endif
++
+ 
+ /**
+  * QuotaReason
+@@ -682,6 +688,7 @@ export class FfiConverterOptionalString extends FfiConverterArrayBuffer {
+ /**
+  * WebExtStorageBridgedEngineInterface
+  */
++#ifdef MOZ_SERVICES_SYNC
+ export class WebExtStorageBridgedEngineInterface {
+     /**
+      * apply
+@@ -772,10 +779,13 @@ export class WebExtStorageBridgedEngineInterface {
+     }
+ 
+ }
++#endif
++
+ 
+ /**
+  * WebExtStorageBridgedEngine
+  */
++#ifdef MOZ_SERVICES_SYNC
+ export class WebExtStorageBridgedEngine extends WebExtStorageBridgedEngineInterface {
+     // Use `init` to instantiate this class.
+     // DO NOT USE THIS CONSTRUCTOR DIRECTLY
+@@ -1009,8 +1019,11 @@ export class WebExtStorageBridgedEngine extends WebExtStorageBridgedEngineInterf
+     }
+ 
+ }
++#endif
++
+ 
+ // Export the FFIConverter object to make external types work.
++#ifdef MOZ_SERVICES_SYNC
+ export class FfiConverterTypeWebExtStorageBridgedEngine extends FfiConverter {
+     static lift(value) {
+         const opts = {};
+@@ -1043,10 +1056,13 @@ export class FfiConverterTypeWebExtStorageBridgedEngine extends FfiConverter {
+         return 8;
+     }
+ }
++#endif
++
+ 
+ 
+ 
+ // Export the FFIConverter object to make external types work.
++#ifdef MOZ_SERVICES_SYNC
+ export class FfiConverterSequenceTypeSyncedExtensionChange extends FfiConverterArrayBuffer {
+     static read(dataStream) {
+         const len = dataStream.readInt32();
+@@ -1089,6 +1105,8 @@ export class FfiConverterSequenceTypeSyncedExtensionChange extends FfiConverterA
+         })
+     }
+ }
++#endif
++
+ 
+ /**
+  * WebExtStorageStoreInterface
+@@ -1098,9 +1116,12 @@ export class WebExtStorageStoreInterface {
+      * bridgedEngine
+      * @returns {Promise<WebExtStorageBridgedEngine>}}
+      */
++#ifdef MOZ_SERVICES_SYNC
+     async bridgedEngine() {
+       throw Error("bridgedEngine not implemented");
+     }
++#endif
++
+     /**
+      * clear
+      * @param {string} extId
+@@ -1151,9 +1172,12 @@ export class WebExtStorageStoreInterface {
+      * getSyncedChanges
+      * @returns {Promise<Array.<SyncedExtensionChange>>}}
+      */
++#ifdef MOZ_SERVICES_SYNC
+     async getSyncedChanges() {
+       throw Error("getSyncedChanges not implemented");
+     }
++#endif
++
+     /**
+      * remove
+      * @param {string} extId
+@@ -1220,6 +1244,7 @@ export class WebExtStorageStore extends WebExtStorageStoreInterface {
+      * bridgedEngine
+      * @returns {Promise<WebExtStorageBridgedEngine>}}
+      */
++#ifdef MOZ_SERVICES_SYNC
+     async bridgedEngine() {
+        
+         const result = await UniFFIScaffolding.callAsyncWrapper(
+@@ -1232,6 +1257,8 @@ export class WebExtStorageStore extends WebExtStorageStoreInterface {
+             null,
+         )
+     }
++#endif
++
+ 
+     /**
+      * clear
+@@ -1345,6 +1372,7 @@ export class WebExtStorageStore extends WebExtStorageStoreInterface {
+      * getSyncedChanges
+      * @returns {Promise<Array.<SyncedExtensionChange>>}}
+      */
++#ifdef MOZ_SERVICES_SYNC
+     async getSyncedChanges() {
+        
+         const result = await UniFFIScaffolding.callAsyncWrapper(
+@@ -1357,6 +1385,8 @@ export class WebExtStorageStore extends WebExtStorageStoreInterface {
+             FfiConverterTypeWebExtStorageApiError.lift.bind(FfiConverterTypeWebExtStorageApiError),
+         )
+     }
++#endif
++
+ 
+     /**
+      * remove
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs b/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
 index 958a3f8..ecd9611 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/components/lib.rs
@@ -21780,10 +22259,10 @@ index 958a3f8..ecd9611 100644
  }
  
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build b/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build
-index 8814339..7f0e96f 100644
+index 8814339..e798bab 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build
 +++ b/toolkit/components/uniffi-bindgen-gecko-js/components/moz.build
-@@ -3,31 +3,58 @@
+@@ -3,23 +3,55 @@
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
  MOZ_SRC_FILES += [
@@ -21800,13 +22279,12 @@ index 8814339..7f0e96f 100644
      "generated/RustRemoteSettings.sys.mjs",
      "generated/RustSearch.sys.mjs",
 -    "generated/RustSuggest.sys.mjs",
-     "generated/RustSync15.sys.mjs",
+-    "generated/RustSync15.sys.mjs",
 -    "generated/RustTabs.sys.mjs",
      "generated/RustTracing.sys.mjs",
      "generated/RustViaduct.sys.mjs",
-     "generated/RustWebextstorage.sys.mjs",
- ]
- 
++]
++
 +uniffi_features = ["mozbuild"]
 +
 +if CONFIG["MOZ_NEWTAB"]:
@@ -21814,7 +22292,10 @@ index 8814339..7f0e96f 100644
 +    uniffi_features += ["ads"]
 +
 +if CONFIG["MOZ_SERVICES_SYNC"]:
-+    MOZ_SRC_FILES += ["generated/RustTabs.sys.mjs"]
++    MOZ_SRC_FILES += [
++        "generated/RustSync15.sys.mjs",
++        "generated/RustTabs.sys.mjs",
++    ]
 +    uniffi_features += ["sync"]
 +
 +if CONFIG["MOZ_QUICKSUGGEST"]:
@@ -21844,7 +22325,11 @@ index 8814339..7f0e96f 100644
 +        "generated/RustInitRustComponents.sys.mjs",
 +    ]
 +
- with Files("**"):
++OBJDIR_PP_FILES["dist/bin/moz-src"].toolkit.components["uniffi-bindgen-gecko-js"].components.generated += [
+     "generated/RustWebextstorage.sys.mjs",
+ ]
+ 
+@@ -27,7 +59,7 @@ with Files("**"):
      BUG_COMPONENT = ("Toolkit", "UniFFI Bindings")
  
  RustLibrary(
@@ -21854,7 +22339,7 @@ index 8814339..7f0e96f 100644
  
  if CONFIG["MOZ_APPSERVICES_IN_TREE"]:
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/config.toml b/toolkit/components/uniffi-bindgen-gecko-js/config.toml
-index e4a8643..4798b27 100644
+index e4a8643..10a2861 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/config.toml
 +++ b/toolkit/components/uniffi-bindgen-gecko-js/config.toml
 @@ -8,12 +8,21 @@
@@ -21919,7 +22404,20 @@ index e4a8643..4798b27 100644
  [tabs.async_wrappers]
  RemoteCommandStore = "AsyncWrapped"
  TabsBridgedEngine = "AsyncWrapped"
-@@ -215,9 +236,15 @@ type_name = "Date"
+@@ -119,6 +140,12 @@ TabsStore = "AsyncWrapped"
+ "list_ohttp_channels" = "Sync"
+ set_global_default_user_agent = "Sync"
+ 
++[webext_storage.cpp_ifdefs]
++WebExtStorageBridgedEngine = "MOZ_SERVICES_SYNC"
++SyncedExtensionChange = "MOZ_SERVICES_SYNC"
++"WebExtStorageStore.bridged_engine" = "MOZ_SERVICES_SYNC"
++"WebExtStorageStore.get_synced_changes" = "MOZ_SERVICES_SYNC"
++
+ [webext_storage.async_wrappers]
+ WebExtStorageBridgedEngine = "AsyncWrapped"
+ WebExtStorageStore = "AsyncWrapped"
+@@ -215,9 +242,15 @@ type_name = "Date"
  lift = "new Date({} * 1000)"
  lower = "{}.getTime() / 1000"
  
@@ -21935,7 +22433,7 @@ index e4a8643..4798b27 100644
  [db_crypto.async_wrappers]
  ManagedEncryptorDecryptor = "AsyncWrapped"
  NSSKeyManager = "AsyncWrapped"
-@@ -235,6 +262,9 @@ StaticKeyManager = "AsyncWrapped"
+@@ -235,6 +268,9 @@ StaticKeyManager = "AsyncWrapped"
  "EncryptorDecryptor.encrypt" = "Sync"
  "KeyManager.get_key" = "Sync"
  
@@ -21945,7 +22443,7 @@ index e4a8643..4798b27 100644
  [logins.async_wrappers]
  # Every LoginStore method performs DB I/O, and so does creating the store, so
  # the whole interface is async-wrapped to keep that work off the main thread.
-@@ -243,5 +273,8 @@ LoginsBridgedEngine = "AsyncWrapped"
+@@ -243,5 +279,8 @@ LoginsBridgedEngine = "AsyncWrapped"
  "create_login_store_with_nss_keymanager" = "AsyncWrapped"
  "create_login_store_with_static_key_manager" = "AsyncWrapped"
  
@@ -21955,19 +22453,38 @@ index e4a8643..4798b27 100644
  [breach_alerts.async_wrappers]
  BreachAlertsStore = "AsyncWrapped"
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs
-index 09a6ce2..b2de51d 100644
+index 09a6ce2..44a1006 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs
 +++ b/toolkit/components/uniffi-bindgen-gecko-js/src/lib.rs
-@@ -84,6 +84,9 @@ struct PipelineArgs {
+@@ -84,6 +84,12 @@ struct PipelineArgs {
  /// Configuration for a single Component
  #[derive(Clone, Default, Debug, Deserialize, Serialize, Node)]
  pub struct Config {
 +    /// C++ build flag controlling this component; callable IDs remain unchanged.
 +    #[serde(default)]
 +    pub cpp_ifdef: Option<String>,
++    /// Optional types and callables inside a shared component.
++    #[serde(default)]
++    pub cpp_ifdefs: IndexMap<String, String>,
      #[serde(default)]
      pub async_wrappers: IndexMap<String, ConcurrencyMode>,
      #[serde(default)]
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callables.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callables.rs
+index d01a0f9..e6dfaeb 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callables.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callables.rs
+@@ -147,6 +147,11 @@ pub fn map_callable(input: general::Callable, context: &Context) -> Result<Calla
+     };
+ 
+     Ok(Callable {
++        cpp_ifdef: context
++            .current_namespace_config()?
++            .cpp_ifdefs
++            .get(&spec)
++            .cloned(),
+         id: context.map_callable_id(input.id),
+         name,
+         async_data: input.async_data.map_node(context)?,
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs
 index 14b6492..15e46dc 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/callback_interfaces.rs
@@ -22001,7 +22518,7 @@ index bed3252..9bae1e4 100644
          docstring: input.docstring,
          functions: input.functions.map_node(&context)?,
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs
-index 2b7e403..b553cae 100644
+index 2b7e403..cc7b879 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs
 +++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/nodes.rs
 @@ -76,6 +76,7 @@ pub struct BuiltinTypes {
@@ -22036,19 +22553,41 @@ index 2b7e403..b553cae 100644
      pub id: u64,
      pub name: String,
      /// C++ class that handles:
+@@ -408,6 +412,7 @@ pub struct VTableMethod {
+ #[map_node(from(general::Callable))]
+ #[map_node(callables::map_callable)]
+ pub struct Callable {
++    pub cpp_ifdef: Option<String>,
+     pub id: u64,
+     pub name: String,
+     pub async_data: Option<AsyncData>,
+@@ -501,7 +506,9 @@ pub enum Literal {
+ 
+ #[derive(Debug, Clone, MapNode, Node, Eq, PartialEq, Hash)]
+ #[map_node(from(general::TypeNode))]
++#[map_node(types::map_type_node)]
+ pub struct TypeNode {
++    pub cpp_ifdef: Option<String>,
+     pub id: u64,
+     pub ty: Type,
+     pub canonical_name: String,
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
-index 7724c34..e71ac1a 100644
+index 7724c34..ff617d2 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
 +++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/root.rs
-@@ -92,6 +92,7 @@ impl RootBuilder {
+@@ -92,6 +92,11 @@ impl RootBuilder {
                      let id = context.pointer_id(int.self_type.id)?;
                      let type_id = int.self_type.id;
                      pointer_types.push(PointerType {
-+                        cpp_ifdef: namespace.cpp_ifdef.clone(),
++                        cpp_ifdef: int
++                            .self_type
++                            .cpp_ifdef
++                            .clone()
++                            .or_else(|| namespace.cpp_ifdef.clone()),
                          id,
                          name: format!("kPointerType{id}"),
                          ffi_value_class: format!("FfiValueObjectHandle{type_id}"),
-@@ -131,46 +132,49 @@ impl RootBuilder {
+@@ -131,46 +136,59 @@ impl RootBuilder {
                      _ => None,
                  })
                  .collect();
@@ -22123,7 +22662,17 @@ index 7724c34..e71ac1a 100644
 -                Ok(())
 -            })?;
 +                    calls.push(ScaffoldingCall {
-+                        cpp_ifdef: namespace.cpp_ifdef.clone(),
++                        cpp_ifdef: callable
++                            .cpp_ifdef
++                            .clone()
++                            .or_else(|| match &callable.kind {
++                                CallableKind::Method { self_type, .. }
++                                | CallableKind::Constructor { self_type, .. } => {
++                                    self_type.cpp_ifdef.clone()
++                                }
++                                _ => None,
++                            })
++                            .or_else(|| namespace.cpp_ifdef.clone()),
 +                        id: context.map_callable_id(callable.id),
 +                        ffi_func: ffi_func.clone(),
 +                        arguments,
@@ -22135,7 +22684,7 @@ index 7724c34..e71ac1a 100644
              calls.sort_by_key(|c| c.id);
              lib.scaffolding_calls = calls;
          }
-@@ -180,27 +184,33 @@ impl RootBuilder {
+@@ -180,27 +198,39 @@ impl RootBuilder {
      fn populate_callback_interfaces(&mut self, context: &Context) -> Result<()> {
          for lib in self.libs_mut() {
              let mut callback_interfaces = vec![];
@@ -22161,7 +22710,10 @@ index 7724c34..e71ac1a 100644
 +                        &cbi.self_type,
 +                        &cbi.vtable,
                          context,
-+                        namespace.cpp_ifdef.clone(),
++                        cbi.self_type
++                            .cpp_ifdef
++                            .clone()
++                            .or_else(|| namespace.cpp_ifdef.clone()),
                      )?);
 -                }
 -                Ok(())
@@ -22178,7 +22730,10 @@ index 7724c34..e71ac1a 100644
 +                            &int.self_type,
 +                            vtable,
 +                            context,
-+                            namespace.cpp_ifdef.clone(),
++                            int.self_type
++                                .cpp_ifdef
++                                .clone()
++                                .or_else(|| namespace.cpp_ifdef.clone()),
 +                        )?);
 +                    }
 +                    Ok(())
@@ -22187,6 +22742,80 @@ index 7724c34..e71ac1a 100644
              lib.callback_interfaces = callback_interfaces;
          }
          Ok(())
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/types.rs b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/types.rs
+index e687915..713f17f 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/types.rs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/pipeline/types.rs
+@@ -5,6 +5,69 @@
+ use super::*;
+ use heck::ToUpperCamelCase;
+ 
++pub fn map_type_node(input: general::TypeNode, context: &Context) -> Result<TypeNode> {
++    let mut flags = HashSet::new();
++    if let Some(config) = &context.current_namespace_config {
++        collect_type_flags(&input.ty, config, &mut flags);
++    }
++    if flags.len() > 1 {
++        bail!(
++            "Type {:?} depends on multiple optional features: {:?}",
++            input.ty,
++            flags,
++        );
++    }
++    Ok(TypeNode {
++        cpp_ifdef: flags.into_iter().next(),
++        id: input.id,
++        ty: input.ty,
++        canonical_name: input.canonical_name,
++        is_used_as_error: input.is_used_as_error,
++        ffi_type: input.ffi_type.map_node(context)?,
++    })
++}
++
++fn collect_type_flags(ty: &Type, config: &Config, flags: &mut HashSet<String>) {
++    match ty {
++        Type::Optional { inner_type }
++        | Type::Sequence { inner_type }
++        | Type::Set { inner_type }
++        | Type::Box { inner_type } => collect_type_flags(inner_type, config, flags),
++        Type::Map {
++            key_type,
++            value_type,
++        } => {
++            collect_type_flags(key_type, config, flags);
++            collect_type_flags(value_type, config, flags);
++        }
++        _ => {
++            if let Some(flag) = ty.name().and_then(|name| config.cpp_ifdefs.get(name)) {
++                flags.insert(flag.clone());
++            }
++        }
++    }
++}
++
++impl TypeDefinition {
++    pub fn cpp_ifdef(&self) -> Option<&str> {
++        let ty = match self {
++            Self::Simple(ty) => ty,
++            Self::Optional(ty) => &ty.self_type,
++            Self::Sequence(ty) => &ty.self_type,
++            Self::Map(ty) => &ty.self_type,
++            Self::Set(ty) => &ty.self_type,
++            Self::Box(ty) => &ty.self_type,
++            Self::Record(ty) => &ty.self_type,
++            Self::Enum(ty) => &ty.self_type,
++            Self::Interface(ty) => &ty.self_type,
++            Self::Custom(ty) => &ty.self_type,
++            Self::CallbackInterface(ty) => &ty.self_type,
++            Self::External(ty) => &ty.self_type,
++        };
++        ty.cpp_ifdef.as_deref()
++    }
++}
++
+ pub fn map_external_type(input: general::ExternalType, context: &Context) -> Result<ExternalType> {
+     Ok(ExternalType {
+         self_type: input.self_type.map_node(context)?,
 diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp
 index 442aa66..c9fff5e 100644
 --- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/cpp/CallbackInterfaceFfiValueTypes.cpp
@@ -22415,8 +23044,107 @@ index f98c484..eac2545 100644
  {{ lib.ifdef_end() }}
      {%- endfor %}
  
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Interface.sys.mjs b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Interface.sys.mjs
+index 4844c5f..6193c8d 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Interface.sys.mjs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Interface.sys.mjs
+@@ -19,19 +19,31 @@ export class {{ int.js_class_name }} extends {{ int.interface_base_class.name }}
+ 
+     {%- for cons in int.constructors %}
+     {%- let callable = cons.callable %}
++{% if let Some(flag) = callable.cpp_ifdef %}
++#ifdef {{ flag }}
++{% endif %}
+     {{ cons.js_docstring|indent(4) }}
+     static {% if cons.callable.is_js_async %}async {% endif %}{{ callable.name }}({% filter indent(8) %}{% include "js/CallableArgs.sys.mjs" %}{% endfilter %}) {
+        {% filter indent(8) %}{% include "js/CallableBody.sys.mjs" %}{% endfilter %}
+     }
++{% if callable.cpp_ifdef.is_some() %}
++#endif
++{% endif %}
+     {%- endfor %}
+ 
+     {%- for meth in int.methods %}
+     {%- let callable = meth.callable %}
+ 
++{% if let Some(flag) = callable.cpp_ifdef %}
++#ifdef {{ flag }}
++{% endif %}
+     {{ meth.js_docstring|indent(4) }}
+     {% if meth.callable.is_js_async %}async {% endif %}{{ callable.name }}({% filter indent(8) %}{% include "js/CallableArgs.sys.mjs" %}{% endfilter %}) {
+        {% filter indent(8) %}{% include "js/CallableBody.sys.mjs" %}{% endfilter %}
+     }
++{% if callable.cpp_ifdef.is_some() %}
++#endif
++{% endif %}
+     {%- endfor %}
+ 
+ }
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/InterfaceBaseClass.sys.mjs b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/InterfaceBaseClass.sys.mjs
+index 6d7db66..7cb0799 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/InterfaceBaseClass.sys.mjs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/InterfaceBaseClass.sys.mjs
+@@ -2,10 +2,16 @@
+ export class {{ interface_base_class.name }} {
+     {%- for meth in interface_base_class.methods %}
+     {%- let callable = meth.callable %}
++{% if let Some(flag) = callable.cpp_ifdef %}
++#ifdef {{ flag }}
++{% endif %}
+     {{ meth.js_docstring|indent(4) }}
+     {% if callable.is_js_async %}async {% endif %}{{ callable.name }}({% filter indent(8) %}{% include "js/CallableArgs.sys.mjs" %}{% endfilter %}) {
+       throw Error("{{ callable.name }} not implemented");
+     }
++{% if callable.cpp_ifdef.is_some() %}
++#endif
++{% endif %}
+     {%- endfor %}
+ 
+ }
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Module.sys.mjs b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Module.sys.mjs
+index d34b1b7..ec5d3dc 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Module.sys.mjs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Module.sys.mjs
+@@ -39,10 +39,16 @@ export var UnitTestObjs = {
+ 
+ {%- for func in functions %}
+ {%- let callable=func.callable %}
++{% if let Some(flag) = callable.cpp_ifdef %}
++#ifdef {{ flag }}
++{% endif %}
+ {{ func.js_docstring }}
+ export {% if callable.is_js_async %}async {% endif %}function {{ callable.name }}({%- filter indent(4) %}{% include "js/CallableArgs.sys.mjs" %}{% endfilter %}) {
+    {% include "js/CallableBody.sys.mjs" %}
+ }
++{% if callable.cpp_ifdef.is_some() %}
++#endif
++{% endif %}
+ {% endfor %}
+ 
+ {% include "Types.sys.mjs" %}
+diff --git a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Types.sys.mjs b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Types.sys.mjs
+index 749f70f..59d1b72 100644
+--- a/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Types.sys.mjs
++++ b/toolkit/components/uniffi-bindgen-gecko-js/src/templates/js/Types.sys.mjs
+@@ -1,4 +1,7 @@
+ {%- for type_def in type_definitions %}
++{% if let Some(flag) = type_def.cpp_ifdef() %}
++#ifdef {{ flag }}
++{% endif %}
+ {% match type_def %}
+ 
+ {%- when TypeDefinition::Simple(type_node) %}
+@@ -43,5 +46,8 @@
+ {#- TODO implement the other types #}
+ 
+ {%- endmatch %}
++{% if type_def.cpp_ifdef().is_some() %}
++#endif
++{% endif %}
+ 
+ {%- endfor %}
 diff --git a/toolkit/components/uniffi-js/GeneratedScaffolding.cpp b/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
-index 70881c9..e3dd751 100644
+index 70881c9..dc2d170 100644
 --- a/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
 +++ b/toolkit/components/uniffi-js/GeneratedScaffolding.cpp
 @@ -1353,6 +1353,7 @@ extern "C" {
@@ -22647,7 +23375,23 @@ index 70881c9..e3dd751 100644
  
  const static mozilla::uniffi::UniFFIPointerType kPointerType26 {
    "viaduct::Backend"_ns,
-@@ -4284,58 +4326,84 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+@@ -3649,6 +3691,7 @@ class FfiValueObjectHandle267 {
+   }
+ };
+ 
++#ifdef MOZ_SERVICES_SYNC
+ const static mozilla::uniffi::UniFFIPointerType kPointerType27 {
+   "webextstorage::WebExtStorageBridgedEngine"_ns,
+   uniffi_webext_storage_fn_clone_webextstoragebridgedengine,
+@@ -3728,6 +3771,7 @@ class FfiValueObjectHandle280 {
+     FreeHandle();
+   }
+ };
++#endif
+ 
+ const static mozilla::uniffi::UniFFIPointerType kPointerType28 {
+   "webextstorage::WebExtStorageStore"_ns,
+@@ -4284,58 +4328,84 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
    const UniFFIPointerType* type;
    switch (aId) {
  
@@ -22732,7 +23476,7 @@ index 70881c9..e3dd751 100644
      case 13: {
        type = &kPointerType13;
        break;
-@@ -4344,18 +4412,24 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+@@ -4344,18 +4414,24 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
        type = &kPointerType14;
        break;
      }
@@ -22757,7 +23501,7 @@ index 70881c9..e3dd751 100644
      case 18: {
        type = &kPointerType18;
        break;
-@@ -4368,26 +4442,36 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
+@@ -4368,34 +4444,46 @@ Maybe<already_AddRefed<UniFFIPointer>> ReadPointer(const GlobalObject& aGlobal,
        type = &kPointerType20;
        break;
      }
@@ -22794,7 +23538,17 @@ index 70881c9..e3dd751 100644
      case 26: {
        type = &kPointerType26;
        break;
-@@ -4433,58 +4517,84 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+     }
++#ifdef MOZ_SERVICES_SYNC
+     case 27: {
+       type = &kPointerType27;
+       break;
+     }
++#endif
+     case 28: {
+       type = &kPointerType28;
+       break;
+@@ -4433,58 +4521,84 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
    const UniFFIPointerType* type;
    switch (aId) {
  
@@ -22879,7 +23633,7 @@ index 70881c9..e3dd751 100644
      case 13: {
        type = &kPointerType13;
        break;
-@@ -4493,18 +4603,24 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+@@ -4493,18 +4607,24 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
        type = &kPointerType14;
        break;
      }
@@ -22904,7 +23658,7 @@ index 70881c9..e3dd751 100644
      case 18: {
        type = &kPointerType18;
        break;
-@@ -4517,26 +4633,36 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+@@ -4517,34 +4637,46 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
        type = &kPointerType20;
        break;
      }
@@ -22941,7 +23695,17 @@ index 70881c9..e3dd751 100644
      case 26: {
        type = &kPointerType26;
        break;
-@@ -4588,6 +4714,7 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
+     }
++#ifdef MOZ_SERVICES_SYNC
+     case 27: {
+       type = &kPointerType27;
+       break;
+     }
++#endif
+     case 28: {
+       type = &kPointerType28;
+       break;
+@@ -4588,6 +4720,7 @@ bool WritePointer(const GlobalObject& aGlobal, uint64_t aId, const UniFFIPointer
  // These need to come first so they're defined for the scaffolding call code
  
  
@@ -22949,7 +23713,7 @@ index 70881c9..e3dd751 100644
  // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
  extern "C" void callback_free_0(uint64_t uniffiHandle);
  
-@@ -4647,7 +4774,9 @@ class FfiValueObjectHandle53 {
+@@ -4647,7 +4780,9 @@ class FfiValueObjectHandle53 {
      ReleaseHandleIfSet();
    }
  };
@@ -22959,7 +23723,7 @@ index 70881c9..e3dd751 100644
  // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
  extern "C" void callback_free_1(uint64_t uniffiHandle);
  
-@@ -4707,6 +4836,7 @@ class FfiValueObjectHandle94 {
+@@ -4707,6 +4842,7 @@ class FfiValueObjectHandle94 {
      ReleaseHandleIfSet();
    }
  };
@@ -22967,7 +23731,7 @@ index 70881c9..e3dd751 100644
  
  // Forward declare the free function, which is defined later on in `CallbackInterfaces.cpp`
  extern "C" void callback_free_5(uint64_t uniffiHandle);
-@@ -5016,6 +5146,7 @@ class FfiValueObjectHandle309 {
+@@ -5016,6 +5152,7 @@ class FfiValueObjectHandle309 {
  
  // Define scaffolding call classes for each combination of return/argument types
  
@@ -22975,7 +23739,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler0 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5043,6 +5174,8 @@ public:
+@@ -5043,6 +5180,8 @@ public:
      );
    }
  };
@@ -22984,7 +23748,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler1 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5086,6 +5219,8 @@ public:
+@@ -5086,6 +5225,8 @@ public:
      );
    }
  };
@@ -22993,7 +23757,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler2 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5129,6 +5264,8 @@ public:
+@@ -5129,6 +5270,8 @@ public:
      );
    }
  };
@@ -23002,7 +23766,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler3 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5178,6 +5315,8 @@ public:
+@@ -5178,6 +5321,8 @@ public:
      );
    }
  };
@@ -23011,7 +23775,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler4 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5221,6 +5360,8 @@ public:
+@@ -5221,6 +5366,8 @@ public:
      );
    }
  };
@@ -23020,7 +23784,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler5 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5248,6 +5389,8 @@ public:
+@@ -5248,6 +5395,8 @@ public:
      );
    }
  };
@@ -23029,7 +23793,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler6 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5285,6 +5428,8 @@ public:
+@@ -5285,6 +5434,8 @@ public:
      );
    }
  };
@@ -23038,7 +23802,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler7 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5322,6 +5467,7 @@ public:
+@@ -5322,6 +5473,7 @@ public:
      );
    }
  };
@@ -23046,7 +23810,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler8 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5833,6 +5979,7 @@ public:
+@@ -5833,6 +5985,7 @@ public:
      );
    }
  };
@@ -23054,7 +23818,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler23 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5862,6 +6009,8 @@ public:
+@@ -5862,6 +6015,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23063,7 +23827,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler24 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5905,6 +6054,8 @@ public:
+@@ -5905,6 +6060,8 @@ public:
      );
    }
  };
@@ -23072,7 +23836,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler25 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5948,6 +6099,8 @@ public:
+@@ -5948,6 +6105,8 @@ public:
      );
    }
  };
@@ -23081,7 +23845,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler26 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -5991,6 +6144,8 @@ public:
+@@ -5991,6 +6150,8 @@ public:
      );
    }
  };
@@ -23090,7 +23854,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler27 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6034,6 +6189,7 @@ public:
+@@ -6034,6 +6195,7 @@ public:
      );
    }
  };
@@ -23098,7 +23862,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler28 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6330,6 +6486,7 @@ public:
+@@ -6330,6 +6492,7 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23106,7 +23870,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler38 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6359,6 +6516,8 @@ public:
+@@ -6359,6 +6522,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23115,7 +23879,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler39 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6400,6 +6559,8 @@ public:
+@@ -6400,6 +6565,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23124,7 +23888,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler40 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6441,6 +6602,8 @@ public:
+@@ -6441,6 +6608,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23133,7 +23897,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler41 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6488,6 +6651,8 @@ public:
+@@ -6488,6 +6657,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23142,7 +23906,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler42 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6537,6 +6702,8 @@ public:
+@@ -6537,6 +6708,8 @@ public:
      );
    }
  };
@@ -23151,7 +23915,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler43 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6586,6 +6753,8 @@ public:
+@@ -6586,6 +6759,8 @@ public:
      );
    }
  };
@@ -23160,7 +23924,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler44 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6635,6 +6804,8 @@ public:
+@@ -6635,6 +6810,8 @@ public:
      );
    }
  };
@@ -23169,7 +23933,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler45 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6684,6 +6855,8 @@ public:
+@@ -6684,6 +6861,8 @@ public:
      );
    }
  };
@@ -23178,7 +23942,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler46 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6713,6 +6886,8 @@ public:
+@@ -6713,6 +6892,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23187,7 +23951,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler47 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6740,6 +6915,8 @@ public:
+@@ -6740,6 +6921,8 @@ public:
      );
    }
  };
@@ -23196,7 +23960,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler48 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6777,6 +6954,8 @@ public:
+@@ -6777,6 +6960,8 @@ public:
      );
    }
  };
@@ -23205,7 +23969,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler49 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6820,6 +6999,8 @@ public:
+@@ -6820,6 +7005,8 @@ public:
      );
    }
  };
@@ -23214,7 +23978,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler50 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6863,6 +7044,8 @@ public:
+@@ -6863,6 +7050,8 @@ public:
      );
    }
  };
@@ -23223,7 +23987,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler51 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6906,6 +7089,8 @@ public:
+@@ -6906,6 +7095,8 @@ public:
      );
    }
  };
@@ -23232,7 +23996,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler52 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6949,6 +7134,8 @@ public:
+@@ -6949,6 +7140,8 @@ public:
      );
    }
  };
@@ -23241,7 +24005,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler53 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -6992,6 +7179,8 @@ public:
+@@ -6992,6 +7185,8 @@ public:
      );
    }
  };
@@ -23250,7 +24014,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler54 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7029,6 +7218,8 @@ public:
+@@ -7029,6 +7224,8 @@ public:
      );
    }
  };
@@ -23259,7 +24023,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler55 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7058,6 +7249,8 @@ public:
+@@ -7058,6 +7255,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23268,7 +24032,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler56 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7095,6 +7288,8 @@ public:
+@@ -7095,6 +7294,8 @@ public:
      );
    }
  };
@@ -23277,7 +24041,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler57 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7136,6 +7331,8 @@ public:
+@@ -7136,6 +7337,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23286,7 +24050,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler58 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7171,6 +7368,8 @@ public:
+@@ -7171,6 +7374,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23295,7 +24059,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler59 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7200,6 +7399,8 @@ public:
+@@ -7200,6 +7405,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23304,7 +24068,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler60 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7237,6 +7438,8 @@ public:
+@@ -7237,6 +7444,8 @@ public:
      );
    }
  };
@@ -23313,7 +24077,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler61 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7266,6 +7469,8 @@ public:
+@@ -7266,6 +7475,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23322,7 +24086,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler62 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7295,6 +7500,8 @@ public:
+@@ -7295,6 +7506,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23331,7 +24095,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler63 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7338,6 +7545,8 @@ public:
+@@ -7338,6 +7551,8 @@ public:
      );
    }
  };
@@ -23340,7 +24104,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler64 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7381,6 +7590,8 @@ public:
+@@ -7381,6 +7596,8 @@ public:
      );
    }
  };
@@ -23349,7 +24113,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler65 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7418,6 +7629,8 @@ public:
+@@ -7418,6 +7635,8 @@ public:
      );
    }
  };
@@ -23358,7 +24122,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler66 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7447,6 +7660,8 @@ public:
+@@ -7447,6 +7666,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23367,7 +24131,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler67 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7484,6 +7699,8 @@ public:
+@@ -7484,6 +7705,8 @@ public:
      );
    }
  };
@@ -23376,7 +24140,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler68 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7525,6 +7742,8 @@ public:
+@@ -7525,6 +7748,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23385,7 +24149,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler69 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7560,6 +7779,8 @@ public:
+@@ -7560,6 +7785,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23394,7 +24158,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler70 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7589,6 +7810,8 @@ public:
+@@ -7589,6 +7816,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23403,7 +24167,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler71 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7626,6 +7849,8 @@ public:
+@@ -7626,6 +7855,8 @@ public:
      );
    }
  };
@@ -23412,7 +24176,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler72 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7655,6 +7880,8 @@ public:
+@@ -7655,6 +7886,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23421,7 +24185,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler73 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7684,6 +7911,8 @@ public:
+@@ -7684,6 +7917,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23430,7 +24194,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler74 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7727,6 +7956,8 @@ public:
+@@ -7727,6 +7962,8 @@ public:
      );
    }
  };
@@ -23439,7 +24203,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler75 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7770,6 +8001,8 @@ public:
+@@ -7770,6 +8007,8 @@ public:
      );
    }
  };
@@ -23448,7 +24212,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler76 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7813,6 +8046,8 @@ public:
+@@ -7813,6 +8052,8 @@ public:
      );
    }
  };
@@ -23457,7 +24221,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler77 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7856,6 +8091,8 @@ public:
+@@ -7856,6 +8097,8 @@ public:
      );
    }
  };
@@ -23466,7 +24230,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler78 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7899,6 +8136,8 @@ public:
+@@ -7899,6 +8142,8 @@ public:
      );
    }
  };
@@ -23475,7 +24239,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler79 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7942,6 +8181,8 @@ public:
+@@ -7942,6 +8187,8 @@ public:
      );
    }
  };
@@ -23484,7 +24248,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler80 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -7985,6 +8226,8 @@ public:
+@@ -7985,6 +8232,8 @@ public:
      );
    }
  };
@@ -23493,7 +24257,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler81 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8028,6 +8271,8 @@ public:
+@@ -8028,6 +8277,8 @@ public:
      );
    }
  };
@@ -23502,7 +24266,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler82 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8071,6 +8316,8 @@ public:
+@@ -8071,6 +8322,8 @@ public:
      );
    }
  };
@@ -23511,7 +24275,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler83 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8114,6 +8361,8 @@ public:
+@@ -8114,6 +8367,8 @@ public:
      );
    }
  };
@@ -23520,7 +24284,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler84 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8151,6 +8400,8 @@ public:
+@@ -8151,6 +8406,8 @@ public:
      );
    }
  };
@@ -23529,7 +24293,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler85 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8188,6 +8439,8 @@ public:
+@@ -8188,6 +8445,8 @@ public:
      );
    }
  };
@@ -23538,7 +24302,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler86 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8225,6 +8478,8 @@ public:
+@@ -8225,6 +8484,8 @@ public:
      );
    }
  };
@@ -23547,7 +24311,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler87 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8262,6 +8517,8 @@ public:
+@@ -8262,6 +8523,8 @@ public:
      );
    }
  };
@@ -23556,7 +24320,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler88 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8299,6 +8556,8 @@ public:
+@@ -8299,6 +8562,8 @@ public:
      );
    }
  };
@@ -23565,7 +24329,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler89 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8342,6 +8601,8 @@ public:
+@@ -8342,6 +8607,8 @@ public:
      );
    }
  };
@@ -23574,7 +24338,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler90 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8371,6 +8632,8 @@ public:
+@@ -8371,6 +8638,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23583,7 +24347,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler91 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8400,6 +8663,8 @@ public:
+@@ -8400,6 +8669,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23592,7 +24356,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler92 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8443,6 +8708,8 @@ public:
+@@ -8443,6 +8714,8 @@ public:
      );
    }
  };
@@ -23601,7 +24365,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler93 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8486,6 +8753,8 @@ public:
+@@ -8486,6 +8759,8 @@ public:
      );
    }
  };
@@ -23610,7 +24374,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler94 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8529,6 +8798,8 @@ public:
+@@ -8529,6 +8804,8 @@ public:
      );
    }
  };
@@ -23619,7 +24383,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler95 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8566,6 +8837,8 @@ public:
+@@ -8566,6 +8843,8 @@ public:
      );
    }
  };
@@ -23628,7 +24392,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler96 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8603,6 +8876,8 @@ public:
+@@ -8603,6 +8882,8 @@ public:
      );
    }
  };
@@ -23637,7 +24401,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler97 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8640,6 +8915,8 @@ public:
+@@ -8640,6 +8921,8 @@ public:
      );
    }
  };
@@ -23646,7 +24410,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler98 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8683,6 +8960,8 @@ public:
+@@ -8683,6 +8966,8 @@ public:
      );
    }
  };
@@ -23655,7 +24419,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler99 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8726,6 +9005,8 @@ public:
+@@ -8726,6 +9011,8 @@ public:
      );
    }
  };
@@ -23664,7 +24428,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler100 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8763,6 +9044,8 @@ public:
+@@ -8763,6 +9050,8 @@ public:
      );
    }
  };
@@ -23673,7 +24437,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler101 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8792,6 +9075,8 @@ public:
+@@ -8792,6 +9081,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23682,7 +24446,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler102 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8821,6 +9106,8 @@ public:
+@@ -8821,6 +9112,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23691,7 +24455,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler103 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8850,6 +9137,8 @@ public:
+@@ -8850,6 +9143,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23700,7 +24464,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler104 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8887,6 +9176,8 @@ public:
+@@ -8887,6 +9182,8 @@ public:
      );
    }
  };
@@ -23709,7 +24473,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler105 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8916,6 +9207,8 @@ public:
+@@ -8916,6 +9213,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23718,7 +24482,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler106 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8951,6 +9244,8 @@ public:
+@@ -8951,6 +9250,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23727,7 +24491,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler107 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -8986,6 +9281,8 @@ public:
+@@ -8986,6 +9287,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23736,7 +24500,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler108 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9021,6 +9318,8 @@ public:
+@@ -9021,6 +9324,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23745,7 +24509,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler109 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9062,6 +9361,8 @@ public:
+@@ -9062,6 +9367,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23754,7 +24518,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler110 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9097,6 +9398,8 @@ public:
+@@ -9097,6 +9404,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23763,7 +24527,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler111 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9138,6 +9441,8 @@ public:
+@@ -9138,6 +9447,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23772,7 +24536,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler112 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9173,6 +9478,8 @@ public:
+@@ -9173,6 +9484,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23781,7 +24545,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler113 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9214,6 +9521,8 @@ public:
+@@ -9214,6 +9527,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23790,7 +24554,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler114 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9251,6 +9560,8 @@ public:
+@@ -9251,6 +9566,8 @@ public:
      );
    }
  };
@@ -23799,7 +24563,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler115 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9280,6 +9591,8 @@ public:
+@@ -9280,6 +9597,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23808,7 +24572,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler116 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9315,6 +9628,8 @@ public:
+@@ -9315,6 +9634,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23817,7 +24581,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler117 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9344,6 +9659,8 @@ public:
+@@ -9344,6 +9665,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23826,7 +24590,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler118 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9387,6 +9704,8 @@ public:
+@@ -9387,6 +9710,8 @@ public:
      );
    }
  };
@@ -23835,7 +24599,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler119 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9422,6 +9741,8 @@ public:
+@@ -9422,6 +9747,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23844,7 +24608,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler120 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9477,6 +9798,8 @@ public:
+@@ -9477,6 +9804,8 @@ public:
      );
    }
  };
@@ -23853,7 +24617,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler121 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9506,6 +9829,8 @@ public:
+@@ -9506,6 +9835,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23862,7 +24626,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler122 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9549,6 +9874,8 @@ public:
+@@ -9549,6 +9880,8 @@ public:
      );
    }
  };
@@ -23871,7 +24635,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler123 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9578,6 +9905,8 @@ public:
+@@ -9578,6 +9911,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23880,7 +24644,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler124 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9621,6 +9950,8 @@ public:
+@@ -9621,6 +9956,8 @@ public:
      );
    }
  };
@@ -23889,7 +24653,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler125 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9664,6 +9995,8 @@ public:
+@@ -9664,6 +10001,8 @@ public:
      );
    }
  };
@@ -23898,7 +24662,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler126 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9701,6 +10034,8 @@ public:
+@@ -9701,6 +10040,8 @@ public:
      );
    }
  };
@@ -23907,7 +24671,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler127 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9738,6 +10073,8 @@ public:
+@@ -9738,6 +10079,8 @@ public:
      );
    }
  };
@@ -23916,7 +24680,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler128 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9781,6 +10118,8 @@ public:
+@@ -9781,6 +10124,8 @@ public:
      );
    }
  };
@@ -23925,7 +24689,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler129 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9818,6 +10157,8 @@ public:
+@@ -9818,6 +10163,8 @@ public:
      );
    }
  };
@@ -23934,7 +24698,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler130 : public UniffiAsyncCallHandler {
  public:
    ScaffoldingCallHandler130() : UniffiAsyncCallHandler(
-@@ -9859,6 +10200,8 @@ public:
+@@ -9859,6 +10206,8 @@ public:
      );
    }
  };
@@ -23943,7 +24707,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler131 : public UniffiAsyncCallHandler {
  public:
    ScaffoldingCallHandler131() : UniffiAsyncCallHandler(
-@@ -9893,6 +10236,8 @@ public:
+@@ -9893,6 +10242,8 @@ public:
    void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23952,7 +24716,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler132 : public UniffiAsyncCallHandler {
  public:
    ScaffoldingCallHandler132() : UniffiAsyncCallHandler(
-@@ -9927,6 +10272,8 @@ public:
+@@ -9927,6 +10278,8 @@ public:
    void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -23961,7 +24725,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler133 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -9964,6 +10311,7 @@ public:
+@@ -9964,6 +10317,7 @@ public:
      );
    }
  };
@@ -23969,7 +24733,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler134 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -10882,6 +11230,7 @@ public:
+@@ -10882,6 +11236,7 @@ public:
      );
    }
  };
@@ -23977,7 +24741,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler156 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -10925,6 +11274,8 @@ public:
+@@ -10925,6 +11280,8 @@ public:
      );
    }
  };
@@ -23986,7 +24750,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler157 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -10968,6 +11319,8 @@ public:
+@@ -10968,6 +11325,8 @@ public:
      );
    }
  };
@@ -23995,7 +24759,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler158 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11011,6 +11364,8 @@ public:
+@@ -11011,6 +11370,8 @@ public:
      );
    }
  };
@@ -24004,7 +24768,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler159 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11054,6 +11409,8 @@ public:
+@@ -11054,6 +11415,8 @@ public:
      );
    }
  };
@@ -24013,7 +24777,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler160 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11097,6 +11454,8 @@ public:
+@@ -11097,6 +11460,8 @@ public:
      );
    }
  };
@@ -24022,7 +24786,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler161 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11140,6 +11499,8 @@ public:
+@@ -11140,6 +11505,8 @@ public:
      );
    }
  };
@@ -24031,7 +24795,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler162 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11183,6 +11544,8 @@ public:
+@@ -11183,6 +11550,8 @@ public:
      );
    }
  };
@@ -24040,7 +24804,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler163 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11220,6 +11583,8 @@ public:
+@@ -11220,6 +11589,8 @@ public:
      );
    }
  };
@@ -24049,7 +24813,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler164 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11257,6 +11622,8 @@ public:
+@@ -11257,6 +11628,8 @@ public:
      );
    }
  };
@@ -24058,7 +24822,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler165 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11300,6 +11667,8 @@ public:
+@@ -11300,6 +11673,8 @@ public:
      );
    }
  };
@@ -24067,7 +24831,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler166 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11343,6 +11712,8 @@ public:
+@@ -11343,6 +11718,8 @@ public:
      );
    }
  };
@@ -24076,7 +24840,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler167 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11386,6 +11757,8 @@ public:
+@@ -11386,6 +11763,8 @@ public:
      );
    }
  };
@@ -24085,7 +24849,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler168 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11423,6 +11796,8 @@ public:
+@@ -11423,6 +11802,8 @@ public:
      );
    }
  };
@@ -24094,7 +24858,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler169 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11460,6 +11835,8 @@ public:
+@@ -11460,6 +11841,8 @@ public:
      );
    }
  };
@@ -24103,7 +24867,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler170 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11503,6 +11880,8 @@ public:
+@@ -11503,6 +11886,8 @@ public:
      );
    }
  };
@@ -24112,7 +24876,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler171 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11540,6 +11919,8 @@ public:
+@@ -11540,6 +11925,8 @@ public:
      );
    }
  };
@@ -24121,7 +24885,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler172 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11583,6 +11964,8 @@ public:
+@@ -11583,6 +11970,8 @@ public:
      );
    }
  };
@@ -24130,7 +24894,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler173 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11626,6 +12009,8 @@ public:
+@@ -11626,6 +12015,8 @@ public:
      );
    }
  };
@@ -24139,7 +24903,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler174 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11669,6 +12054,8 @@ public:
+@@ -11669,6 +12060,8 @@ public:
      );
    }
  };
@@ -24148,7 +24912,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler175 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11712,6 +12099,8 @@ public:
+@@ -11712,6 +12105,8 @@ public:
      );
    }
  };
@@ -24157,7 +24921,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler176 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11755,6 +12144,8 @@ public:
+@@ -11755,6 +12150,8 @@ public:
      );
    }
  };
@@ -24166,7 +24930,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler177 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11792,6 +12183,8 @@ public:
+@@ -11792,6 +12189,8 @@ public:
      );
    }
  };
@@ -24175,7 +24939,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler178 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11835,6 +12228,8 @@ public:
+@@ -11835,6 +12234,8 @@ public:
      );
    }
  };
@@ -24184,7 +24948,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler179 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11872,6 +12267,8 @@ public:
+@@ -11872,6 +12273,8 @@ public:
      );
    }
  };
@@ -24193,7 +24957,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler180 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11909,6 +12306,8 @@ public:
+@@ -11909,6 +12312,8 @@ public:
      );
    }
  };
@@ -24202,7 +24966,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler181 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11958,6 +12357,8 @@ public:
+@@ -11958,6 +12363,8 @@ public:
      );
    }
  };
@@ -24211,7 +24975,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler182 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -11993,6 +12394,8 @@ public:
+@@ -11993,6 +12400,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24220,7 +24984,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler183 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12034,6 +12437,8 @@ public:
+@@ -12034,6 +12443,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24229,7 +24993,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler184 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12069,6 +12474,8 @@ public:
+@@ -12069,6 +12480,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24238,7 +25002,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler185 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12098,6 +12505,8 @@ public:
+@@ -12098,6 +12511,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24247,7 +25011,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler186 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12127,6 +12536,8 @@ public:
+@@ -12127,6 +12542,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24256,7 +25020,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler187 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12156,6 +12567,8 @@ public:
+@@ -12156,6 +12573,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24265,7 +25029,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler188 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12191,6 +12604,8 @@ public:
+@@ -12191,6 +12610,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24274,7 +25038,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler189 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12220,6 +12635,8 @@ public:
+@@ -12220,6 +12641,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24283,7 +25047,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler190 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12255,6 +12672,8 @@ public:
+@@ -12255,6 +12678,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24292,7 +25056,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler191 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12304,6 +12723,8 @@ public:
+@@ -12304,6 +12729,8 @@ public:
      );
    }
  };
@@ -24301,7 +25065,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler192 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12333,6 +12754,8 @@ public:
+@@ -12333,6 +12760,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24310,7 +25074,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler193 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12362,6 +12785,8 @@ public:
+@@ -12362,6 +12791,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24319,7 +25083,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler194 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12405,6 +12830,8 @@ public:
+@@ -12405,6 +12836,8 @@ public:
      );
    }
  };
@@ -24328,7 +25092,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler195 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12448,6 +12875,8 @@ public:
+@@ -12448,6 +12881,8 @@ public:
      );
    }
  };
@@ -24337,7 +25101,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler196 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12485,6 +12914,8 @@ public:
+@@ -12485,6 +12920,8 @@ public:
      );
    }
  };
@@ -24346,7 +25110,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler197 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12514,6 +12945,8 @@ public:
+@@ -12514,6 +12951,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24355,7 +25119,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler198 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12543,6 +12976,8 @@ public:
+@@ -12543,6 +12982,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24364,7 +25128,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler199 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12580,6 +13015,8 @@ public:
+@@ -12580,6 +13021,8 @@ public:
      );
    }
  };
@@ -24373,7 +25137,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler200 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12621,6 +13058,8 @@ public:
+@@ -12621,6 +13064,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24382,7 +25146,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler201 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12656,6 +13095,8 @@ public:
+@@ -12656,6 +13101,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24391,7 +25155,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler202 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12685,6 +13126,8 @@ public:
+@@ -12685,6 +13132,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24400,7 +25164,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler203 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12722,6 +13165,8 @@ public:
+@@ -12722,6 +13171,8 @@ public:
      );
    }
  };
@@ -24409,7 +25173,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler204 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12751,6 +13196,8 @@ public:
+@@ -12751,6 +13202,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24418,7 +25182,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler205 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12780,6 +13227,8 @@ public:
+@@ -12780,6 +13233,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24427,7 +25191,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler206 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12823,6 +13272,8 @@ public:
+@@ -12823,6 +13278,8 @@ public:
      );
    }
  };
@@ -24436,7 +25200,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler207 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12864,6 +13315,8 @@ public:
+@@ -12864,6 +13321,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24445,7 +25209,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler208 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12913,6 +13366,8 @@ public:
+@@ -12913,6 +13372,8 @@ public:
      );
    }
  };
@@ -24454,7 +25218,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler209 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12960,6 +13415,8 @@ public:
+@@ -12960,6 +13421,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24463,7 +25227,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler210 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -12989,6 +13446,8 @@ public:
+@@ -12989,6 +13452,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24472,7 +25236,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler211 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13018,6 +13477,8 @@ public:
+@@ -13018,6 +13483,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24481,7 +25245,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler212 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13067,6 +13528,8 @@ public:
+@@ -13067,6 +13534,8 @@ public:
      );
    }
  };
@@ -24490,7 +25254,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler213 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13110,6 +13573,8 @@ public:
+@@ -13110,6 +13579,8 @@ public:
      );
    }
  };
@@ -24499,7 +25263,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler214 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13139,6 +13604,8 @@ public:
+@@ -13139,6 +13610,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24508,7 +25272,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler215 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13176,6 +13643,7 @@ public:
+@@ -13176,6 +13649,7 @@ public:
      );
    }
  };
@@ -24516,7 +25280,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler216 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13955,6 +14423,7 @@ public:
+@@ -13955,6 +14429,7 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24524,7 +25288,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler237 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -13998,6 +14467,8 @@ public:
+@@ -13998,6 +14473,8 @@ public:
      );
    }
  };
@@ -24533,7 +25297,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler238 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14035,6 +14506,8 @@ public:
+@@ -14035,6 +14512,8 @@ public:
      );
    }
  };
@@ -24542,7 +25306,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler239 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14064,6 +14537,8 @@ public:
+@@ -14064,6 +14543,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24551,7 +25315,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler240 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14093,6 +14568,8 @@ public:
+@@ -14093,6 +14574,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24560,7 +25324,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler241 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14128,6 +14605,8 @@ public:
+@@ -14128,6 +14611,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24569,7 +25333,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler242 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14163,6 +14642,8 @@ public:
+@@ -14163,6 +14648,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24578,7 +25342,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler243 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14198,6 +14679,8 @@ public:
+@@ -14198,6 +14685,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24587,7 +25351,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler244 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14241,6 +14724,8 @@ public:
+@@ -14241,6 +14730,8 @@ public:
      );
    }
  };
@@ -24596,7 +25360,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler245 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14296,6 +14781,8 @@ public:
+@@ -14296,6 +14787,8 @@ public:
      );
    }
  };
@@ -24605,7 +25369,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler246 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14333,6 +14820,8 @@ public:
+@@ -14333,6 +14826,8 @@ public:
      );
    }
  };
@@ -24614,7 +25378,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler247 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14376,6 +14865,8 @@ public:
+@@ -14376,6 +14871,8 @@ public:
      );
    }
  };
@@ -24623,7 +25387,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler248 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14419,6 +14910,8 @@ public:
+@@ -14419,6 +14916,8 @@ public:
      );
    }
  };
@@ -24632,7 +25396,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler249 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14454,6 +14947,8 @@ public:
+@@ -14454,6 +14953,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24641,7 +25405,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler250 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14497,6 +14992,8 @@ public:
+@@ -14497,6 +14998,8 @@ public:
      );
    }
  };
@@ -24650,7 +25414,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler251 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14540,6 +15037,8 @@ public:
+@@ -14540,6 +15043,8 @@ public:
      );
    }
  };
@@ -24659,7 +25423,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler252 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14583,6 +15082,8 @@ public:
+@@ -14583,6 +15088,8 @@ public:
      );
    }
  };
@@ -24668,7 +25432,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler253 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14626,6 +15127,8 @@ public:
+@@ -14626,6 +15133,8 @@ public:
      );
    }
  };
@@ -24677,7 +25441,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler254 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14653,6 +15156,8 @@ public:
+@@ -14653,6 +15162,8 @@ public:
      );
    }
  };
@@ -24686,7 +25450,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler255 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14690,6 +15195,8 @@ public:
+@@ -14690,6 +15201,8 @@ public:
      );
    }
  };
@@ -24695,7 +25459,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler256 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14733,6 +15240,8 @@ public:
+@@ -14733,6 +15246,8 @@ public:
      );
    }
  };
@@ -24704,7 +25468,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler257 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14776,6 +15285,8 @@ public:
+@@ -14776,6 +15291,8 @@ public:
      );
    }
  };
@@ -24713,7 +25477,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler258 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14825,6 +15336,8 @@ public:
+@@ -14825,6 +15342,8 @@ public:
      );
    }
  };
@@ -24722,7 +25486,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler259 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14868,6 +15381,8 @@ public:
+@@ -14868,6 +15387,8 @@ public:
      );
    }
  };
@@ -24731,7 +25495,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler260 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14911,6 +15426,8 @@ public:
+@@ -14911,6 +15432,8 @@ public:
      );
    }
  };
@@ -24740,7 +25504,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler261 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -14954,6 +15471,8 @@ public:
+@@ -14954,6 +15477,8 @@ public:
      );
    }
  };
@@ -24749,7 +25513,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler262 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15003,6 +15522,8 @@ public:
+@@ -15003,6 +15528,8 @@ public:
      );
    }
  };
@@ -24758,7 +25522,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler263 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15058,6 +15579,8 @@ public:
+@@ -15058,6 +15585,8 @@ public:
      );
    }
  };
@@ -24767,7 +25531,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler264 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15095,6 +15618,8 @@ public:
+@@ -15095,6 +15624,8 @@ public:
      );
    }
  };
@@ -24776,7 +25540,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler265 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15144,6 +15669,8 @@ public:
+@@ -15144,6 +15675,8 @@ public:
      );
    }
  };
@@ -24785,7 +25549,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler266 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15187,6 +15714,8 @@ public:
+@@ -15187,6 +15720,8 @@ public:
      );
    }
  };
@@ -24794,7 +25558,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler267 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15230,6 +15759,8 @@ public:
+@@ -15230,6 +15765,8 @@ public:
      );
    }
  };
@@ -24803,7 +25567,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler268 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15273,6 +15804,8 @@ public:
+@@ -15273,6 +15810,8 @@ public:
      );
    }
  };
@@ -24812,7 +25576,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler269 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15310,6 +15843,8 @@ public:
+@@ -15310,6 +15849,8 @@ public:
      );
    }
  };
@@ -24821,7 +25585,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler270 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15339,6 +15874,8 @@ public:
+@@ -15339,6 +15880,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24830,7 +25594,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler271 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15368,6 +15905,8 @@ public:
+@@ -15368,6 +15911,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24839,7 +25603,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler272 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15405,6 +15944,8 @@ public:
+@@ -15405,6 +15950,8 @@ public:
      );
    }
  };
@@ -24848,7 +25612,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler273 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15440,6 +15981,8 @@ public:
+@@ -15440,6 +15987,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24857,7 +25621,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler274 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15481,6 +16024,8 @@ public:
+@@ -15481,6 +16030,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24866,7 +25630,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler275 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15516,6 +16061,8 @@ public:
+@@ -15516,6 +16067,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24875,7 +25639,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler276 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15545,6 +16092,8 @@ public:
+@@ -15545,6 +16098,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24884,7 +25648,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler277 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15582,6 +16131,8 @@ public:
+@@ -15582,6 +16137,8 @@ public:
      );
    }
  };
@@ -24893,7 +25657,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler278 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15611,6 +16162,8 @@ public:
+@@ -15611,6 +16168,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24902,7 +25666,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler279 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15640,6 +16193,8 @@ public:
+@@ -15640,6 +16199,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24911,7 +25675,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler280 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15677,6 +16232,8 @@ public:
+@@ -15677,6 +16238,8 @@ public:
      );
    }
  };
@@ -24920,7 +25684,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler281 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15714,6 +16271,8 @@ public:
+@@ -15714,6 +16277,8 @@ public:
      );
    }
  };
@@ -24929,7 +25693,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler282 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15743,6 +16302,8 @@ public:
+@@ -15743,6 +16308,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24938,7 +25702,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler283 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15780,6 +16341,8 @@ public:
+@@ -15780,6 +16347,8 @@ public:
      );
    }
  };
@@ -24947,7 +25711,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler284 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15817,6 +16380,8 @@ public:
+@@ -15817,6 +16386,8 @@ public:
      );
    }
  };
@@ -24956,7 +25720,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler285 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15846,6 +16411,8 @@ public:
+@@ -15846,6 +16417,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24965,7 +25729,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler286 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15881,6 +16448,8 @@ public:
+@@ -15881,6 +16454,8 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24974,7 +25738,7 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler287 : public UniffiSyncCallHandler {
  private:
    // LowerRustArgs stores the resulting arguments in these fields
-@@ -15916,6 +16485,7 @@ public:
+@@ -15916,6 +16491,7 @@ public:
    virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
    }
  };
@@ -24982,7 +25746,154 @@ index 70881c9..e3dd751 100644
  class ScaffoldingCallHandler288 : public UniffiAsyncCallHandler {
  public:
    ScaffoldingCallHandler288() : UniffiAsyncCallHandler(
-@@ -20356,30 +20926,46 @@ public:
+@@ -15969,6 +16545,7 @@ public:
+     );
+   }
+ };
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler289 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16012,6 +16589,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler290 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16055,6 +16634,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler291 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16092,6 +16673,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler292 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16121,6 +16704,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler293 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16150,6 +16735,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler294 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16187,6 +16774,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler295 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16228,6 +16817,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler296 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16263,6 +16854,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler297 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16292,6 +16885,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler298 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16329,6 +16924,8 @@ public:
+     );
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler299 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16358,6 +16955,8 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler300 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16387,6 +16986,7 @@ public:
+   virtual void LiftSuccessfulCallResult(JSContext* aCx, dom::Optional<dom::OwningUniFFIScaffoldingValue>& aDest, ErrorResult& aError) override {
+   }
+ };
++#endif
+ class ScaffoldingCallHandler301 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16424,6 +17024,7 @@ public:
+     );
+   }
+ };
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler302 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16461,6 +17062,7 @@ public:
+     );
+   }
+ };
++#endif
+ class ScaffoldingCallHandler303 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16674,6 +17276,7 @@ public:
+     );
+   }
+ };
++#ifdef MOZ_SERVICES_SYNC
+ class ScaffoldingCallHandler308 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -16711,6 +17314,7 @@ public:
+     );
+   }
+ };
++#endif
+ class ScaffoldingCallHandler309 : public UniffiSyncCallHandler {
+ private:
+   // LowerRustArgs stores the resulting arguments in these fields
+@@ -20356,30 +20960,46 @@ public:
  UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
    switch (aId) {
  
@@ -25029,7 +25940,7 @@ index 70881c9..e3dd751 100644
      case 8: {
        return std::make_unique<ScaffoldingCallHandler8>();
      }
-@@ -20425,21 +21011,31 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+@@ -20425,21 +21045,31 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
      case 22: {
        return std::make_unique<ScaffoldingCallHandler22>();
      }
@@ -25061,7 +25972,7 @@ index 70881c9..e3dd751 100644
      case 28: {
        return std::make_unique<ScaffoldingCallHandler28>();
      }
-@@ -20467,285 +21063,471 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+@@ -20467,285 +21097,471 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
      case 37: {
        return std::make_unique<ScaffoldingCallHandler37>();
      }
@@ -25533,7 +26444,7 @@ index 70881c9..e3dd751 100644
      case 134: {
        return std::make_unique<ScaffoldingCallHandler134>();
      }
-@@ -20812,186 +21594,306 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+@@ -20812,186 +21628,306 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
      case 155: {
        return std::make_unique<ScaffoldingCallHandler155>();
      }
@@ -25840,7 +26751,7 @@ index 70881c9..e3dd751 100644
      case 216: {
        return std::make_unique<ScaffoldingCallHandler216>();
      }
-@@ -21055,159 +21957,261 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+@@ -21055,201 +21991,329 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
      case 236: {
        return std::make_unique<ScaffoldingCallHandler236>();
      }
@@ -26099,10 +27010,90 @@ index 70881c9..e3dd751 100644
        return std::make_unique<ScaffoldingCallHandler287>();
      }
 +#endif
++#ifdef MOZ_SERVICES_SYNC
      case 289: {
        return std::make_unique<ScaffoldingCallHandler289>();
      }
-@@ -21484,15 +22488,21 @@ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 290: {
+       return std::make_unique<ScaffoldingCallHandler290>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 291: {
+       return std::make_unique<ScaffoldingCallHandler291>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 292: {
+       return std::make_unique<ScaffoldingCallHandler292>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 293: {
+       return std::make_unique<ScaffoldingCallHandler293>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 294: {
+       return std::make_unique<ScaffoldingCallHandler294>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 295: {
+       return std::make_unique<ScaffoldingCallHandler295>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 296: {
+       return std::make_unique<ScaffoldingCallHandler296>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 297: {
+       return std::make_unique<ScaffoldingCallHandler297>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 298: {
+       return std::make_unique<ScaffoldingCallHandler298>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 299: {
+       return std::make_unique<ScaffoldingCallHandler299>();
+     }
++#endif
++#ifdef MOZ_SERVICES_SYNC
+     case 300: {
+       return std::make_unique<ScaffoldingCallHandler300>();
+     }
++#endif
+     case 301: {
+       return std::make_unique<ScaffoldingCallHandler301>();
+     }
++#ifdef MOZ_SERVICES_SYNC
+     case 302: {
+       return std::make_unique<ScaffoldingCallHandler302>();
+     }
++#endif
+     case 303: {
+       return std::make_unique<ScaffoldingCallHandler303>();
+     }
+@@ -21265,9 +22329,11 @@ UniquePtr<UniffiSyncCallHandler> GetSyncCallHandler(uint64_t aId) {
+     case 307: {
+       return std::make_unique<ScaffoldingCallHandler307>();
+     }
++#ifdef MOZ_SERVICES_SYNC
+     case 308: {
+       return std::make_unique<ScaffoldingCallHandler308>();
+     }
++#endif
+     case 309: {
+       return std::make_unique<ScaffoldingCallHandler309>();
+     }
+@@ -21484,15 +22550,21 @@ UniquePtr<UniffiAsyncCallHandler> GetAsyncCallHandler(uint64_t aId) {
      case 36: {
        return std::make_unique<ScaffoldingCallHandler36>();
      }
@@ -26124,7 +27115,7 @@ index 70881c9..e3dd751 100644
      case 288: {
        return std::make_unique<ScaffoldingCallHandler288>();
      }
-@@ -21770,6 +22780,7 @@ public:
+@@ -21770,6 +22842,7 @@ public:
  
  // Callback interface method handlers, vtables, etc.
  
@@ -26132,7 +27123,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler0;
  /**
   * Callback method handler subclass for callback_interface_method_0_0
-@@ -22108,6 +23119,8 @@ static VTableCallbackInterfaceAdsClientMozAdsTelemetry kUniffiVtable0 {
+@@ -22108,6 +23181,8 @@ static VTableCallbackInterfaceAdsClientMozAdsTelemetry kUniffiVtable0 {
    callback_interface_method_0_3,
    callback_interface_method_0_4,
  };
@@ -26141,7 +27132,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler1;
  /**
   * Callback method handler subclass for callback_interface_method_1_0
-@@ -22251,6 +23264,7 @@ static VTableCallbackInterfaceContextIdContextIdCallback kUniffiVtable1 {
+@@ -22251,6 +23326,7 @@ static VTableCallbackInterfaceContextIdContextIdCallback kUniffiVtable1 {
    callback_interface_method_1_0,
    callback_interface_method_1_1,
  };
@@ -26149,7 +27140,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler5;
  /**
   * Callback method handler subclass for callback_interface_method_5_0
-@@ -22399,6 +23413,7 @@ static VTableCallbackInterfaceTracingEventSink kUniffiVtable6 {
+@@ -22399,6 +23475,7 @@ static VTableCallbackInterfaceTracingEventSink kUniffiVtable6 {
    callback_clone_6,
    callback_interface_method_6_0,
  };
@@ -26157,7 +27148,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler2;
  /**
   * callback_interface_method_2_0 -- C function to handle the callback method
-@@ -22522,6 +23537,8 @@ static VTableCallbackInterfaceDbCryptoEncryptorDecryptor kUniffiVtable2 {
+@@ -22522,6 +23599,8 @@ static VTableCallbackInterfaceDbCryptoEncryptorDecryptor kUniffiVtable2 {
    callback_interface_method_2_0,
    callback_interface_method_2_1,
  };
@@ -26166,7 +27157,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler3;
  /**
   * callback_interface_method_3_0 -- C function to handle the callback method
-@@ -22585,6 +23602,8 @@ static VTableCallbackInterfaceDbCryptoKeyManager kUniffiVtable3 {
+@@ -22585,6 +23664,8 @@ static VTableCallbackInterfaceDbCryptoKeyManager kUniffiVtable3 {
    callback_clone_3,
    callback_interface_method_3_0,
  };
@@ -26175,7 +27166,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler4;
  /**
   * Callback method handler subclass for callback_interface_method_4_0
-@@ -22849,6 +23868,7 @@ static VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator kUniffiVtable
+@@ -22849,6 +23930,7 @@ static VTableCallbackInterfaceDbCryptoPrimaryPasswordAuthenticator kUniffiVtable
    callback_interface_method_4_1,
    callback_interface_method_4_2,
  };
@@ -26183,7 +27174,7 @@ index 70881c9..e3dd751 100644
  static StaticRefPtr<dom::UniFFICallbackHandler> gUniffiCallbackHandler7;
  /**
   * Callback method handler subclass for callback_interface_method_7_0
-@@ -24186,6 +25206,7 @@ static VTableCallbackInterfaceUniffiBindingsTestsTestTraitInterface kUniffiVtabl
+@@ -24186,6 +25268,7 @@ static VTableCallbackInterfaceUniffiBindingsTestsTestTraitInterface kUniffiVtabl
  void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCallbackHandler, ErrorResult& aError) {
    switch (aInterfaceId) {
  
@@ -26191,7 +27182,7 @@ index 70881c9..e3dd751 100644
      case 0: {
        if (gUniffiCallbackHandler0) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for MozAdsTelemetry"_ns);
-@@ -24196,6 +25217,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24196,6 +25279,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
        uniffi_ads_client_fn_init_callback_vtable_mozadstelemetry(&kUniffiVtable0);
        break;
      }
@@ -26200,7 +27191,7 @@ index 70881c9..e3dd751 100644
      case 1: {
        if (gUniffiCallbackHandler1) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for ContextIdCallback"_ns);
-@@ -24206,6 +25229,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24206,6 +25291,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
        uniffi_context_id_fn_init_callback_vtable_contextidcallback(&kUniffiVtable1);
        break;
      }
@@ -26208,7 +27199,7 @@ index 70881c9..e3dd751 100644
      case 5: {
        if (gUniffiCallbackHandler5) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for ContainersCallback"_ns);
-@@ -24226,6 +25250,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24226,6 +25312,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
        uniffi_tracing_support_fn_init_callback_vtable_eventsink(&kUniffiVtable6);
        break;
      }
@@ -26216,7 +27207,7 @@ index 70881c9..e3dd751 100644
      case 2: {
        if (gUniffiCallbackHandler2) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for EncryptorDecryptor"_ns);
-@@ -24236,6 +25261,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24236,6 +25323,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
        uniffi_db_crypto_fn_init_callback_vtable_encryptordecryptor(&kUniffiVtable2);
        break;
      }
@@ -26225,7 +27216,7 @@ index 70881c9..e3dd751 100644
      case 3: {
        if (gUniffiCallbackHandler3) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for KeyManager"_ns);
-@@ -24246,6 +25273,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24246,6 +25335,8 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
        uniffi_db_crypto_fn_init_callback_vtable_keymanager(&kUniffiVtable3);
        break;
      }
@@ -26234,7 +27225,7 @@ index 70881c9..e3dd751 100644
      case 4: {
        if (gUniffiCallbackHandler4) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for PrimaryPasswordAuthenticator"_ns);
-@@ -24256,6 +25285,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24256,6 +25347,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
        uniffi_db_crypto_fn_init_callback_vtable_primarypasswordauthenticator(&kUniffiVtable4);
        break;
      }
@@ -26242,7 +27233,7 @@ index 70881c9..e3dd751 100644
      case 7: {
        if (gUniffiCallbackHandler7) {
          aError.ThrowUnknownError("[UniFFI] Callback handler already registered for Backend"_ns);
-@@ -24329,6 +25359,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
+@@ -24329,6 +25421,7 @@ void RegisterCallbackHandler(uint64_t aInterfaceId, UniFFICallbackHandler& aCall
  void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
    switch (aInterfaceId) {
  
@@ -26250,7 +27241,7 @@ index 70881c9..e3dd751 100644
      case 0: {
        if (!gUniffiCallbackHandler0) {
          aError.ThrowUnknownError("[UniFFI] Callback handler not registered for MozAdsTelemetry"_ns);
-@@ -24338,6 +25369,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+@@ -24338,6 +25431,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
        gUniffiCallbackHandler0 = nullptr;
        break;
      }
@@ -26259,7 +27250,7 @@ index 70881c9..e3dd751 100644
      case 1: {
        if (!gUniffiCallbackHandler1) {
          aError.ThrowUnknownError("[UniFFI] Callback handler not registered for ContextIdCallback"_ns);
-@@ -24347,6 +25380,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+@@ -24347,6 +25442,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
        gUniffiCallbackHandler1 = nullptr;
        break;
      }
@@ -26267,7 +27258,7 @@ index 70881c9..e3dd751 100644
      case 5: {
        if (!gUniffiCallbackHandler5) {
          aError.ThrowUnknownError("[UniFFI] Callback handler not registered for ContainersCallback"_ns);
-@@ -24365,6 +25399,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+@@ -24365,6 +25461,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
        gUniffiCallbackHandler6 = nullptr;
        break;
      }
@@ -26275,7 +27266,7 @@ index 70881c9..e3dd751 100644
      case 2: {
        if (!gUniffiCallbackHandler2) {
          aError.ThrowUnknownError("[UniFFI] Callback handler not registered for EncryptorDecryptor"_ns);
-@@ -24374,6 +25409,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+@@ -24374,6 +25471,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
        gUniffiCallbackHandler2 = nullptr;
        break;
      }
@@ -26284,7 +27275,7 @@ index 70881c9..e3dd751 100644
      case 3: {
        if (!gUniffiCallbackHandler3) {
          aError.ThrowUnknownError("[UniFFI] Callback handler not registered for KeyManager"_ns);
-@@ -24383,6 +25420,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+@@ -24383,6 +25482,8 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
        gUniffiCallbackHandler3 = nullptr;
        break;
      }
@@ -26293,7 +27284,7 @@ index 70881c9..e3dd751 100644
      case 4: {
        if (!gUniffiCallbackHandler4) {
          aError.ThrowUnknownError("[UniFFI] Callback handler not registered for PrimaryPasswordAuthenticator"_ns);
-@@ -24392,6 +25431,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
+@@ -24392,6 +25493,7 @@ void DeregisterCallbackHandler(uint64_t aInterfaceId, ErrorResult& aError) {
        gUniffiCallbackHandler4 = nullptr;
        break;
      }
@@ -26657,10 +27648,20 @@ index f815267..115be32 100644
          // handles that case using "@mozilla.org/content/dropped-link-handler;1" service.
          if (
 diff --git a/toolkit/library/rust/gkrust-features.mozbuild b/toolkit/library/rust/gkrust-features.mozbuild
-index 44206cc..06fe920 100644
+index 44206cc..9db595c 100644
 --- a/toolkit/library/rust/gkrust-features.mozbuild
 +++ b/toolkit/library/rust/gkrust-features.mozbuild
-@@ -98,5 +98,23 @@ if CONFIG["ENABLE_TESTS"]:
+@@ -39,9 +39,6 @@ if (
+ if CONFIG["MOZ_MEMORY"]:
+     gkrust_features += ["moz_memory"]
+ 
+-if CONFIG["MOZ_PLACES"]:
+-    gkrust_features += ["moz_places"]
+-
+ if CONFIG["MOZ_GECKO_PROFILER_PARSE_ELF"]:
+     gkrust_features += ["gecko_profiler_parse_elf"]
+ 
+@@ -98,5 +95,23 @@ if CONFIG["ENABLE_TESTS"]:
  # Tell noise it is being built in Gecko.
  gkrust_features += ["noise_xpcom"]
  
@@ -26685,7 +27686,7 @@ index 44206cc..06fe920 100644
  # This must remain last.
  gkrust_features = ["gkrust-shared/%s" % f for f in gkrust_features]
 diff --git a/toolkit/library/rust/shared/Cargo.toml b/toolkit/library/rust/shared/Cargo.toml
-index 4775061..005f13e 100644
+index 4775061..ea94394 100644
 --- a/toolkit/library/rust/shared/Cargo.toml
 +++ b/toolkit/library/rust/shared/Cargo.toml
 @@ -92,7 +92,7 @@ data_storage = { path = "../../../../security/manager/ssl/data_storage" }
@@ -26697,7 +27698,7 @@ index 4775061..005f13e 100644
  qwac-trust-anchors = { path = "../../../../security/manager/ssl/qwac_trust_anchors" }
  trust-anchors = { path = "../../../../security/manager/ssl/trust_anchors" }
  signature_cache = { path = "../../../../security/certverifier/signature_cache" }
-@@ -141,7 +141,8 @@ osclientcerts = { path = "../../../../security/manager/ssl/osclientcerts" }
+@@ -141,9 +141,10 @@ osclientcerts = { path = "../../../../security/manager/ssl/osclientcerts" }
  gkrust-uniffi-components = { path = "../../../components/uniffi-bindgen-gecko-js/components/", features = ["xpcom", "mozbuild"] }
  remotecerts = {  path = "../../../../security/manager/ssl/remotecerts" }
  uniffi-bindgen-gecko-js-test-fixtures = { path = "../../../components/uniffi-bindgen-gecko-js/test-fixtures/", optional = true }
@@ -26705,8 +27706,11 @@ index 4775061..005f13e 100644
 +# Gecko UniFFI bindings expose the OHTTP API independently of optional consumers.
 +viaduct = { version = "0.1", features = ["ohttp"] }
  viaduct-necko = { path = "../../../../services/application-services/components/viaduct-necko" }
- webext-storage = "0.1"
+-webext-storage = "0.1"
++webext-storage = { version = "0.1", default-features = false }
  
+ [target.'cfg(target_os = "windows")'.dependencies]
+ backgroundtaskregistrar = { path = "../../../../toolkit/components/taskscheduler/rust", optional = true }
 @@ -152,6 +153,12 @@ widget_windows = { path = "../../../../widget/windows/rust" }
  shell_windows = { path = "../../../../browser/components/shell/rust/shell_windows", optional = true }
  
@@ -26715,15 +27719,32 @@ index 4775061..005f13e 100644
 +form_autofill = ["gkrust-uniffi-components/form_autofill"]
 +newtab = ["gkrust-uniffi-components/ads"]
 +quicksuggest = ["gkrust-uniffi-components/quicksuggest"]
-+services_sync = ["gkrust-uniffi-components/sync"]
++services_sync = ["gkrust-uniffi-components/sync", "dep:bookmark_sync"]
 +pdfjs = ["dep:pdf-trust-anchors"]
  default = []
  moz_memory = ["mozglue-static/moz_memory"]
  cubeb-remoting = ["cubeb-sys", "audioipc2-client", "audioipc2-server"]
+@@ -160,7 +167,6 @@ cubeb_pulse_rust = ["cubeb-sys", "cubeb-pulse"]
+ gecko_debug = ["geckoservo/gecko_debug", "nsstring/gecko_debug"]
+ gecko_refcount_logging = ["geckoservo/gecko_refcount_logging", "xpcom/gecko_refcount_logging"]
+ simd-accel = ["encoding_glue/simd-accel", "jsrust_shared/simd-accel"]
+-moz_places = ["bookmark_sync"]
+ spidermonkey_rust = []
+ gecko_profiler_parse_elf = ["profiler_helper/parse_elf"]
+ libfuzzer = ["authrs_bridge/fuzzing"]
 diff --git a/toolkit/library/rust/shared/lib.rs b/toolkit/library/rust/shared/lib.rs
-index eb1f204..94c186f 100644
+index eb1f204..c7e29d2 100644
 --- a/toolkit/library/rust/shared/lib.rs
 +++ b/toolkit/library/rust/shared/lib.rs
+@@ -13,7 +13,7 @@ extern crate audioipc2_server;
+ extern crate authrs_bridge;
+ #[cfg(feature = "bitsdownload")]
+ extern crate bitsdownload;
+-#[cfg(feature = "moz_places")]
++#[cfg(feature = "services_sync")]
+ extern crate bookmark_sync;
+ extern crate buildid_reader_ffi;
+ extern crate cascade_bloom_filter;
 @@ -96,6 +96,7 @@ extern crate fluent_fallback;
  extern crate l10nregistry_ffi;
  extern crate localization_ffi;
