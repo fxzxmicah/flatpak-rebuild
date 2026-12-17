@@ -377,7 +377,7 @@ index 04f4e98..91207ec 100644
 +
 +FINAL_TARGET_PP_FILES.actors += ["AboutReaderParent.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index aa07213..7faf867 100644
+index aa07213..0ccbac6 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
 @@ -41,9 +41,12 @@ pref("extensions.getAddons.get.url", "https://services.addons.mozilla.org/api/v4
@@ -499,7 +499,7 @@ index aa07213..7faf867 100644
  
  pref("browser.engagement.recent_visited_origins.expiry", 86400); // 24 * 60 * 60 (24 hours in seconds)
  pref("browser.engagement.downloads-button.has-used", false);
-@@ -3941,3 +3953,48 @@ pref("distribution.mozillaonline.ignore", true);
+@@ -3941,3 +3953,47 @@ pref("distribution.mozillaonline.ignore", true);
  #ifdef XP_MACOSX
    pref("browser.macAppMenu.setAsDefaultShown", false);
  #endif
@@ -527,7 +527,6 @@ index aa07213..7faf867 100644
 +pref("browser.vpn_promo.enabled", false, locked);
 +pref("signon.recipes.remoteRecipes.enabled", false, locked);
 +pref("signon.relatedRealms.enabled", false, locked);
-+pref("signon.improvedPasswordRules.enabled", false, locked);
 +
 +// Pinning promotions.
 +pref("browser.promo.pin.enabled", false, locked);
@@ -11763,10 +11762,10 @@ index 728c6b1..725359a 100644
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.tabbrowser += ["Tabbrowser.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..0c911d6
+index 0000000..7d83d97
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,458 @@
+@@ -0,0 +1,460 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -11848,6 +11847,8 @@ index 0000000..0c911d6
 +    "resource://gre/modules/FirefoxRelayUtils.sys.mjs",
 +    "resource://gre/modules/FormScenarios.sys.mjs",
 +    "resource://gre/modules/SignUpFormRuleset.sys.mjs",
++    "resource://gre/modules/PasswordRulesManager.sys.mjs",
++    "resource://gre/modules/shared/PasswordRulesParser.sys.mjs",
 +    "resource://services-sync/main.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustTabs.sys.mjs",
@@ -14989,7 +14990,7 @@ index 233832b..639ddb2 100644
  - name: browser.contentblocking.database.enabled
    type: bool
 diff --git a/modules/libpref/init/all.js b/modules/libpref/init/all.js
-index e4c8b49..309fe6b 100644
+index e4c8b49..757d2ae 100644
 --- a/modules/libpref/init/all.js
 +++ b/modules/libpref/init/all.js
 @@ -422,7 +422,6 @@ pref("gfx.webrender.batched-texture-uploads", false);
@@ -15000,7 +15001,17 @@ index e4c8b49..309fe6b 100644
  pref("accessibility.warn_on_browsewithcaret", true);
  
  pref("accessibility.browsewithcaret_shortcut.enabled", true);
-@@ -2985,12 +2984,14 @@ pref("signon.includeOtherSubdomainsInLookup",     true);
+@@ -2967,7 +2966,9 @@ pref("signon.capture.inputChanges.enabled", true);
+ pref("signon.formlessCapture.enabled",      true);
+ pref("signon.formRemovalCapture.enabled",   true);
+ pref("signon.generation.available",               true);
++#ifdef MOZ_PASSWORD_RULES
+ pref("signon.improvedPasswordRules.enabled", true);
++#endif
+ pref("signon.backup.enabled",               true);
+ pref("signon.generation.confidenceThreshold",     "0.75");
+ pref("signon.generation.enabled",                 true);
+@@ -2985,12 +2986,14 @@ pref("signon.includeOtherSubdomainsInLookup",     true);
  // This temporarily prevents the primary password to reprompt for autocomplete.
  pref("signon.masterPasswordReprompt.timeout_ms", 900000); // 15 Minutes
  pref("signon.showAutoCompleteFooter",             false);
@@ -15015,7 +15026,7 @@ index e4c8b49..309fe6b 100644
  
  // Logins Rust storage backend is enabled by default
  #if MOZ_UPDATE_CHANNEL != release && MOZ_UPDATE_CHANNEL != esr
-@@ -3126,7 +3127,9 @@ pref("extensions.webextensions.ExtensionStorageIDB.enabled", true);
+@@ -3126,7 +3129,9 @@ pref("extensions.webextensions.ExtensionStorageIDB.enabled", true);
  // Whether to allow the inline options browser in HTML about:addons page.
  pref("extensions.htmlaboutaddons.inline-options.enabled", true);
  // Show recommendations on the extension and theme list views.
@@ -15025,7 +15036,7 @@ index e4c8b49..309fe6b 100644
  
  // Whether the Nova Themes picker should be enabled in the about:addons page.
  // (disabled by default here, so that other applications embedding Gecko
-@@ -3135,9 +3138,13 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", true);
+@@ -3135,9 +3140,13 @@ pref("extensions.htmlaboutaddons.recommendations.enabled", true);
  pref("browser.aboutaddons.novaThemesPickerEnabled", false);
  
  // The URL for the privacy policy related to recommended add-ons.
@@ -15085,14 +15096,15 @@ index eea27d8..79276fd 100644
    if (mCancelled) {
      return NS_ERROR_FAILURE;
 diff --git a/python/mozbuild/mozbuild/mozinfo.py b/python/mozbuild/mozbuild/mozinfo.py
-index 714067a..2513578 100644
+index 714067a..31f775e 100644
 --- a/python/mozbuild/mozbuild/mozinfo.py
 +++ b/python/mozbuild/mozbuild/mozinfo.py
-@@ -78,6 +78,7 @@ def build_dict(config, env=os.environ):
+@@ -78,6 +78,8 @@ def build_dict(config, env=os.environ):
      d["pgo"] = substs.get("MOZ_PGO") == "1"
      d["crashreporter"] = bool(substs.get("MOZ_CRASHREPORTER"))
      d["normandy"] = substs.get("MOZ_NORMANDY") == "1"
 +    d["firefox_relay"] = bool(substs.get("MOZ_FIREFOX_RELAY"))
++    d["password_rules"] = bool(substs.get("MOZ_PASSWORD_RULES"))
      d["datareporting"] = bool(substs.get("MOZ_DATA_REPORTING"))
      d["healthreport"] = substs.get("MOZ_SERVICES_HEALTHREPORT") == "1"
      d["sync"] = substs.get("MOZ_SERVICES_SYNC") == "1"
@@ -15281,6 +15293,28 @@ index d65345e..3b39e03 100644
 +
 +if CONFIG["MOZ_FXA"] and CONFIG["MOZ_WIDGET_TOOLKIT"] != "android":
 +    DIRS += ["fxaccounts"]
+diff --git a/services/settings/dumps/main/moz.build b/services/settings/dumps/main/moz.build
+index 2fc8928..ab19a45 100644
+--- a/services/settings/dumps/main/moz.build
++++ b/services/settings/dumps/main/moz.build
+@@ -26,7 +26,6 @@ if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
+         "example.json",
+         "hijack-blocklists.json",
+         "moz-essential-domain-fallbacks.json",
+-        "password-rules.json",
+         "search-config-icons.json",
+         "search-config-v2.json",
+         "search-config-v3.json",
+@@ -38,6 +37,9 @@ if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
+         "websites-with-shared-credential-backends.json",
+     ]
+ 
++    if CONFIG["MOZ_PASSWORD_RULES"]:
++        FINAL_TARGET_FILES.defaults.settings.main += ["password-rules.json"]
++
+ # These collections are referenced in toolkit/ or other core code.
+ FINAL_TARGET_FILES.defaults.settings.main += [
+     "password-recipes.json",
 diff --git a/third_party/libwebrtc/AUTHORS b/third_party/libwebrtc/AUTHORS
 index 2cd623f..8e6f6f7 100644
 --- a/third_party/libwebrtc/AUTHORS
@@ -16730,10 +16764,21 @@ index 5c0d75d..c9bc859 100644
    profileAgeCreated: typeAssertions.quantity,
    profileGroupProfileCount: typeAssertions.quantity,
 diff --git a/toolkit/components/passwordmgr/LoginHelper.sys.mjs b/toolkit/components/passwordmgr/LoginHelper.sys.mjs
-index cefec69..7c5e863 100644
+index cefec69..c04bc3f 100644
 --- a/toolkit/components/passwordmgr/LoginHelper.sys.mjs
 +++ b/toolkit/components/passwordmgr/LoginHelper.sys.mjs
-@@ -434,12 +434,14 @@ export const LoginHelper = {
+@@ -404,8 +404,10 @@ export const LoginHelper = {
+   generationAvailable: null,
+   generationConfidenceThreshold: null,
+   generationEnabled: null,
++#ifdef MOZ_PASSWORD_RULES
+   improvedPasswordRulesEnabled: null,
+   improvedPasswordRulesCollection: "password-rules",
++#endif
+   includeOtherSubdomainsInLookup: null,
+   insecureAutofill: null,
+   privateBrowsingCaptureEnabled: null,
+@@ -434,12 +436,14 @@ export const LoginHelper = {
      Services.prefs.addObserver("signon.", () => this.updateSignonPrefs());
      this.updateSignonPrefs();
  
@@ -16748,7 +16793,19 @@ index cefec69..7c5e863 100644
    },
  
    updateSignonPrefs() {
-@@ -1249,6 +1251,10 @@ export const LoginHelper = {
+@@ -469,9 +473,11 @@ export const LoginHelper = {
+     this.generationEnabled = Services.prefs.getBoolPref(
+       "signon.generation.enabled"
+     );
++#ifdef MOZ_PASSWORD_RULES
+     this.improvedPasswordRulesEnabled = Services.prefs.getBoolPref(
+       "signon.improvedPasswordRules.enabled"
+     );
++#endif
+     this.insecureAutofill = Services.prefs.getBoolPref(
+       "signon.autofillForms.http"
+     );
+@@ -1249,6 +1255,10 @@ export const LoginHelper = {
      window,
      { filterString = "", entryPoint = "", loginGuid = null } = {}
    ) {
@@ -16759,7 +16816,7 @@ index cefec69..7c5e863 100644
      // Get currently active tab's origin
      const openedFrom =
        window.gBrowser?.selectedTab.linkedBrowser.currentURI.spec;
-@@ -1908,10 +1914,10 @@ LoginHelper.init();
+@@ -1908,10 +1918,10 @@ LoginHelper.init();
  
  export class OptInFeature {
    implementation;
@@ -16774,7 +16831,7 @@ index cefec69..7c5e863 100644
  
    static PREF_AVAILABLE_VALUE = "available";
    static PREF_OFFERED_VALUE = "offered";
-@@ -1974,11 +1980,11 @@ export class OptInFeature {
+@@ -1974,11 +1984,11 @@ export class OptInFeature {
      this.#markAs(OptInFeature.PREF_DISABLED_VALUE);
    }
  
@@ -16788,6 +16845,26 @@ index cefec69..7c5e863 100644
      switch (this.implementationPref) {
        case OptInFeature.PREF_ENABLED_VALUE:
          this.implementation = new this.#enabled();
+diff --git a/toolkit/components/passwordmgr/LoginManager.shared.sys.mjs b/toolkit/components/passwordmgr/LoginManager.shared.sys.mjs
+index e4be291..2f0900b 100644
+--- a/toolkit/components/passwordmgr/LoginManager.shared.sys.mjs
++++ b/toolkit/components/passwordmgr/LoginManager.shared.sys.mjs
+@@ -255,6 +255,7 @@ class Logic {
+     return confirmPasswordInput;
+   }
+ 
++#ifdef MOZ_PASSWORD_RULES
+   /**
+    * Transforms the parsed rules returned from PasswordRulesParser into a Map for easier access.
+    * The returned Map could have the following keys: "allowed", "required", "maxlength", "minlength", and "max-consecutive"
+@@ -294,6 +295,7 @@ class Logic {
+     }
+     return map;
+   }
++#endif
+ }
+ 
+ XPCOMUtils.defineLazyPreferenceGetter(
 diff --git a/toolkit/components/passwordmgr/LoginManager.sys.mjs b/toolkit/components/passwordmgr/LoginManager.sys.mjs
 index b0a88a8..4df328e 100644
 --- a/toolkit/components/passwordmgr/LoginManager.sys.mjs
@@ -17177,10 +17254,24 @@ index a158378..b534b74 100644
    }
  }
 diff --git a/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs b/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
-index ed13516..4071df0 100644
+index ed13516..4701602 100644
 --- a/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
 +++ b/toolkit/components/passwordmgr/LoginManagerParent.sys.mjs
-@@ -32,7 +32,10 @@ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -20,19 +20,24 @@ ChromeUtils.defineLazyGetter(lazy, "LoginRelatedRealmsParent", () => {
+   return new LoginRelatedRealmsParent();
+ });
+ 
++#ifdef MOZ_PASSWORD_RULES
+ ChromeUtils.defineLazyGetter(lazy, "PasswordRulesManager", () => {
+   const { PasswordRulesManagerParent } = ChromeUtils.importESModule(
+     "resource://gre/modules/PasswordRulesManager.sys.mjs"
+   );
+   return new PasswordRulesManagerParent();
+ });
++#endif
+ 
+ ChromeUtils.defineESModuleGetters(lazy, {
+   AutocompleteRemoveRecord:
      "resource://gre/modules/AutocompleteRemoveRecord.sys.mjs",
    ChromeMigrationUtils:
      "moz-src:///browser/components/migration/ChromeMigrationUtils.sys.mjs",
@@ -17191,7 +17282,7 @@ index ed13516..4071df0 100644
    LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
    MigrationUtils:
      "moz-src:///browser/components/migration/MigrationUtils.sys.mjs",
-@@ -43,7 +46,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
+@@ -43,7 +48,7 @@ ChromeUtils.defineESModuleGetters(lazy, {
  });
  
  ChromeUtils.defineLazyGetter(lazy, "SmartFormFillAutocomplete", () => {
@@ -17200,7 +17291,7 @@ index ed13516..4071df0 100644
      return undefined;
    }
  
-@@ -248,7 +251,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -248,7 +253,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      return browsingContext.embedderElement;
    }
  
@@ -17209,7 +17300,7 @@ index ed13516..4071df0 100644
    get origin() {
      if (!this.#origin) {
        this.#origin = lazy.LoginHelper.getLoginOrigin(
-@@ -409,12 +412,12 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -409,12 +414,12 @@ export class LoginManagerParent extends JSWindowActorParent {
      return undefined;
    }
  
@@ -17224,7 +17315,7 @@ index ed13516..4071df0 100644
      Services.obs.notifyObservers(
        null,
        "passwordmgr-form-submission-detected",
-@@ -422,7 +425,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -422,7 +427,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      );
    }
  
@@ -17233,7 +17324,7 @@ index ed13516..4071df0 100644
      lazy.log("#onPasswordEditedOrGenerated: Received PasswordManager.");
      if (gListenerForTests) {
        lazy.log("#onPasswordEditedOrGenerated: Calling gListenerForTests.");
-@@ -434,7 +437,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -434,7 +439,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      this._onPasswordEditedOrGenerated(browser, this.origin, data);
    }
  
@@ -17242,7 +17333,7 @@ index ed13516..4071df0 100644
      lazy.log("#onIgnorePasswordEdit: Received PasswordManager.");
      if (gListenerForTests) {
        lazy.log("#onIgnorePasswordEdit: Calling gListenerForTests.");
-@@ -444,7 +447,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -444,7 +449,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      }
    }
  
@@ -17251,7 +17342,7 @@ index ed13516..4071df0 100644
      const browser = this.getRootBrowser();
      // Read before awaiting: the actor may be destroyed by the time the doorhanger resolves.
      const browsingContext = this.browsingContext;
-@@ -460,7 +463,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -460,7 +465,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      }
    }
  
@@ -17260,7 +17351,7 @@ index ed13516..4071df0 100644
      const window = this.getRootBrowser().documentGlobal;
      window.openTrustedLinkIn(
        Services.urlFormatter.formatURLPref("app.support.baseURL") +
-@@ -511,7 +514,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -511,7 +516,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      }
    }
  
@@ -17269,7 +17360,7 @@ index ed13516..4071df0 100644
      const window = this.getRootBrowser().documentGlobal;
      lazy.LoginHelper.openPasswordManager(window, {
        filterString: hostname,
-@@ -520,7 +523,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -520,7 +525,7 @@ export class LoginManagerParent extends JSWindowActorParent {
      });
    }
  
@@ -17278,7 +17369,7 @@ index ed13516..4071df0 100644
      const topActor =
        this.browsingContext.currentWindowGlobal.getActor("LoginManager");
      topActor.sendAsyncMessage("PasswordManager:formProcessed", { formid });
-@@ -535,15 +538,19 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -535,15 +540,19 @@ export class LoginManagerParent extends JSWindowActorParent {
      }
    }
  
@@ -17298,7 +17389,7 @@ index ed13516..4071df0 100644
  
    async #promptForAuthenticator(selection) {
      const browser = lazy.LoginHelper.getBrowserForPrompt(this.getRootBrowser());
-@@ -839,6 +846,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -839,6 +848,7 @@ export class LoginManagerParent extends JSWindowActorParent {
  
      let autocompleteItems = [];
  
@@ -17306,7 +17397,7 @@ index ed13516..4071df0 100644
      if (!hasBeenTypePassword) {
        autocompleteItems.push(
          ...(await lazy.FirefoxRelay.autocompleteItemsAsync({
-@@ -848,6 +856,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -848,6 +858,7 @@ export class LoginManagerParent extends JSWindowActorParent {
          }))
        );
      }
@@ -17314,7 +17405,24 @@ index ed13516..4071df0 100644
  
      const browsingContext = this.getBrowsingContextToUse();
      if (lazy.SmartFormFillAutocomplete && browsingContext) {
-@@ -1000,7 +1009,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -938,12 +949,15 @@ export class LoginManagerParent extends JSWindowActorParent {
+        */
+       storageGUID: null,
+     };
++#ifdef MOZ_PASSWORD_RULES
+     if (lazy.LoginHelper.improvedPasswordRulesEnabled) {
+       generatedPW.value = await lazy.PasswordRulesManager.generatePassword(
+         browsingContext.currentWindowGlobal.documentURI,
+         { inputMaxLength }
+       );
+-    } else {
++    } else
++#endif
++    {
+       generatedPW.value = lazy.PasswordGenerator.generatePassword({
+         inputMaxLength,
+       });
+@@ -1000,7 +1014,7 @@ export class LoginManagerParent extends JSWindowActorParent {
    }
  
    // Look for an existing login that matches the form login.
@@ -17323,7 +17431,7 @@ index ed13516..4071df0 100644
      return logins.find(login => {
        let same;
  
-@@ -1598,7 +1607,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -1598,7 +1612,7 @@ export class LoginManagerParent extends JSWindowActorParent {
  
    // The dropdown is torn down when the reauthentication or confirmation prompt
    // takes focus, so bring it back once the flow is over.
@@ -17332,7 +17440,7 @@ index ed13516..4071df0 100644
      if (!this.manager || this.manager.isClosed) {
        return;
      }
-@@ -1718,6 +1727,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -1718,6 +1732,7 @@ export class LoginManagerParent extends JSWindowActorParent {
          break;
        }
  
@@ -17340,7 +17448,7 @@ index ed13516..4071df0 100644
        case "PasswordManager:offerRelayIntegration": {
          Glean.relayIntegration.clickedOfferRelay.record({
            value: data.telemetry.flowId,
-@@ -1729,7 +1739,9 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -1729,7 +1744,9 @@ export class LoginManagerParent extends JSWindowActorParent {
          }
          break;
        }
@@ -17350,7 +17458,7 @@ index ed13516..4071df0 100644
        case "PasswordManager:generateRelayUsername": {
          Glean.relayIntegration.clickedFillUsername.record({
            value: data.telemetry.flowId,
-@@ -1741,6 +1753,7 @@ export class LoginManagerParent extends JSWindowActorParent {
+@@ -1741,6 +1758,7 @@ export class LoginManagerParent extends JSWindowActorParent {
          }
          break;
        }
@@ -17376,16 +17484,16 @@ index 922dcc7..a393d98 100644
      path: aPath,
      dataPostProcessor: this._dataPostProcessor.bind(this),
 diff --git a/toolkit/components/passwordmgr/moz.build b/toolkit/components/passwordmgr/moz.build
-index ec47371..78b684b 100644
+index ec47371..0a6fe25 100644
 --- a/toolkit/components/passwordmgr/moz.build
 +++ b/toolkit/components/passwordmgr/moz.build
-@@ -34,13 +34,10 @@ EXTRA_JS_MODULES += [
+@@ -34,27 +34,29 @@ EXTRA_JS_MODULES += [
      "crypto-SDR.sys.mjs",
      "InsecurePasswordUtils.sys.mjs",
      "LoginAutoComplete.sys.mjs",
 -    "LoginHelper.sys.mjs",
      "LoginInfo.sys.mjs",
-     "LoginManager.shared.sys.mjs",
+-    "LoginManager.shared.sys.mjs",
      "LoginManager.sys.mjs",
      "LoginManagerAuthPrompter.sys.mjs",
 -    "LoginManagerChild.sys.mjs",
@@ -17393,10 +17501,14 @@ index ec47371..78b684b 100644
      "LoginManagerPrompter.sys.mjs",
      "LoginRecipes.sys.mjs",
      "LoginRelatedRealms.sys.mjs",
-@@ -50,6 +47,12 @@ EXTRA_JS_MODULES += [
+     "LoginStorageMigrator.sys.mjs",
+-    "PasswordRulesManager.sys.mjs",
+     "storage-json.sys.mjs",
      "storage-rust.sys.mjs",
  ]
  
++EXTRA_PP_JS_MODULES += ["LoginManager.shared.sys.mjs"]
++
 +EXTRA_PP_JS_MODULES += ["LoginHelper.sys.mjs"]
 +
 +EXTRA_PP_JS_MODULES += ["LoginManagerChild.sys.mjs"]
@@ -17406,6 +17518,33 @@ index ec47371..78b684b 100644
  EXTRA_JS_MODULES.shared += [
      "shared/LoginFormFactory.sys.mjs",
      "shared/NewPasswordModel.sys.mjs",
+     "shared/PasswordGenerator.sys.mjs",
+-    "shared/PasswordRulesParser.sys.mjs",
+ ]
+ 
+ if CONFIG["OS_TARGET"] != "Android":
+@@ -84,12 +86,17 @@ JAR_MANIFESTS += ["jar.mn"]
+ with Files("**"):
+     BUG_COMPONENT = ("Toolkit", "Password Manager")
+ 
+-LICENSED_UNDER += ["apple-password-rules-parser"]
+-LICENSED_UNDER["apple-password-rules-parser"].paths = [
+-    "shared/PasswordRulesParser.sys.mjs",
+-]
++if CONFIG["MOZ_PASSWORD_RULES"]:
++    LICENSED_UNDER += ["apple-password-rules-parser"]
++    LICENSED_UNDER["apple-password-rules-parser"].paths = [
++        "shared/PasswordRulesParser.sys.mjs",
++    ]
+ 
+ LICENSED_UNDER += ["chromium"]
+ LICENSED_UNDER["chromium"].paths = [
+     "shared/PasswordGenerator.sys.mjs",
+ ]
++
++if CONFIG["MOZ_PASSWORD_RULES"]:
++    EXTRA_JS_MODULES += ["PasswordRulesManager.sys.mjs"]
++    EXTRA_JS_MODULES.shared += ["shared/PasswordRulesParser.sys.mjs"]
 diff --git a/toolkit/components/passwordmgr/storage-json.sys.mjs b/toolkit/components/passwordmgr/storage-json.sys.mjs
 index 94aeb44..e673ee2 100644
 --- a/toolkit/components/passwordmgr/storage-json.sys.mjs
@@ -17478,6 +17617,63 @@ index 2208d14..67fc504 100644
  
  ["browser_test_changeContentInputValue.js"]
  
+diff --git a/toolkit/components/passwordmgr/test/browser/browser_doorhanger_generated_password.js b/toolkit/components/passwordmgr/test/browser/browser_doorhanger_generated_password.js
+index d9a932b..8d56619 100644
+--- a/toolkit/components/passwordmgr/test/browser/browser_doorhanger_generated_password.js
++++ b/toolkit/components/passwordmgr/test/browser/browser_doorhanger_generated_password.js
+@@ -19,7 +19,9 @@ async function task_setup() {
+   await Services.logins.removeAllUserFacingLoginsAsync();
+   LoginTestUtils.resetGeneratedPasswordsCache();
+   await cleanupPasswordNotifications();
+-  await LoginTestUtils.remoteSettings.setupImprovedPasswordRules();
++  if (LoginHelper.improvedPasswordRulesEnabled) {
++    await LoginTestUtils.remoteSettings.setupImprovedPasswordRules();
++  }
+ }
+ 
+ async function setup_withOneLogin(username = "username", password = "pass1") {
+diff --git a/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_doAutocompleteSearch.js b/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_doAutocompleteSearch.js
+index 2e182a7..b9262cf 100644
+--- a/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_doAutocompleteSearch.js
++++ b/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_doAutocompleteSearch.js
+@@ -26,7 +26,9 @@ add_setup(async () => {
+   Services.prefs.setBoolPref("signon.generation.available", true);
+   Services.prefs.setBoolPref("signon.generation.enabled", true);
+ 
+-  await LoginTestUtils.remoteSettings.setupImprovedPasswordRules();
++  if (LoginHelper.improvedPasswordRulesEnabled) {
++    await LoginTestUtils.remoteSettings.setupImprovedPasswordRules();
++  }
+ 
+   sinon
+     .stub(LoginManagerParent._browsingContextGlobal, "get")
+diff --git a/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_onPasswordEditedOrGenerated.js b/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_onPasswordEditedOrGenerated.js
+index 7626e4d..267ea1f 100644
+--- a/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_onPasswordEditedOrGenerated.js
++++ b/toolkit/components/passwordmgr/test/unit/test_LoginManagerParent_onPasswordEditedOrGenerated.js
+@@ -175,7 +175,9 @@ add_setup(async () => {
+   // Force the feature to be enabled.
+   Services.prefs.setBoolPref("signon.generation.available", true);
+   Services.prefs.setBoolPref("signon.generation.enabled", true);
+-  await LoginTestUtils.remoteSettings.setupImprovedPasswordRules();
++  if (LoginHelper.improvedPasswordRulesEnabled) {
++    await LoginTestUtils.remoteSettings.setupImprovedPasswordRules();
++  }
+ });
+ 
+ add_task(async function test_onPasswordEditedOrGenerated_generatedPassword() {
+diff --git a/toolkit/components/passwordmgr/test/unit/xpcshell.toml b/toolkit/components/passwordmgr/test/unit/xpcshell.toml
+index 28ef7c3..4e84286 100644
+--- a/toolkit/components/passwordmgr/test/unit/xpcshell.toml
++++ b/toolkit/components/passwordmgr/test/unit/xpcshell.toml
+@@ -62,6 +62,7 @@ run-if = [
+ ]
+ 
+ ["test_PasswordRulesManager_generatePassword.js"]
++skip-if = ["!password_rules"]
+ 
+ ["test_context_menu.js"]
+ skip-if = [
 diff --git a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs b/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
 index 08c6951..1568be8 100644
 --- a/toolkit/components/pictureinpicture/PictureInPicture.sys.mjs
@@ -21441,6 +21637,32 @@ index b68ce16..8a55743 100644
     content/global/elements/button.js           (widgets/button.js)
     content/global/elements/checkbox.js         (widgets/checkbox.js)
     content/global/elements/datetimebox.js      (widgets/datetimebox.js)
+diff --git a/toolkit/content/licenses/moz.build b/toolkit/content/licenses/moz.build
+index 71e317e..1984580 100644
+--- a/toolkit/content/licenses/moz.build
++++ b/toolkit/content/licenses/moz.build
+@@ -81,13 +81,14 @@ LICENSES["apple"].notice = """
+ <p>This license applies to parts of the code in:</p>
+ """
+ 
+-LICENSES += ["apple-password-rules-parser"]
+-LICENSES["apple-password-rules-parser"].title = "Apple Password Rules Parser License"
+-LICENSES["apple-password-rules-parser"].text = "apple-password-rules-parser.txt"
+-LICENSES["apple-password-rules-parser"].spdx = "MIT"
+-LICENSES["apple-password-rules-parser"].notice = """
+-<p>This license applies to the file <code>toolkit/components/passwordmgr/shared/PasswordRulesParser.sys.mjs</code>.</p>
+-"""
++if CONFIG["MOZ_PASSWORD_RULES"]:
++    LICENSES += ["apple-password-rules-parser"]
++    LICENSES["apple-password-rules-parser"].title = "Apple Password Rules Parser License"
++    LICENSES["apple-password-rules-parser"].text = "apple-password-rules-parser.txt"
++    LICENSES["apple-password-rules-parser"].spdx = "MIT"
++    LICENSES["apple-password-rules-parser"].notice = """
++    <p>This license applies to the file <code>toolkit/components/passwordmgr/shared/PasswordRulesParser.sys.mjs</code>.</p>
++    """
+ 
+ LICENSES += ["arm"]
+ LICENSES["arm"].title = "ARM License"
 diff --git a/toolkit/content/widgets/browser-custom-element.mjs b/toolkit/content/widgets/browser-custom-element.mjs
 index f815267..115be32 100644
 --- a/toolkit/content/widgets/browser-custom-element.mjs
@@ -21906,10 +22128,10 @@ index 6c2e747..14214e9 100644
    // Some test suites, specifically android, don't have this setup properly -- so we add it manually
    if (!Preferences.get("services.sync.engine.tabs.filteredSchemes")) {
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
-index ad629b0..eb299ca 100644
+index ad629b0..f5207a0 100644
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
-@@ -2,6 +2,38 @@
+@@ -2,6 +2,43 @@
  # License, v. 2.0. If a copy of the MPL was not distributed with this
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
@@ -21945,10 +22167,15 @@ index ad629b0..eb299ca 100644
 +set_config("MOZ_FIREFOX_RELAY", moz_firefox_relay)
 +set_define("MOZ_FIREFOX_RELAY", True, when=moz_firefox_relay)
 +
++option("--disable-password-rules", help="Do not build site-specific password generation rules")
++moz_password_rules = depends("--enable-password-rules")(lambda value: bool(value))
++set_config("MOZ_PASSWORD_RULES", moz_password_rules)
++set_define("MOZ_PASSWORD_RULES", True, when=moz_password_rules)
++
  # App-specific project settings
  
  
-@@ -1144,14 +1176,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
+@@ -1144,14 +1181,14 @@ def enable_minify_pdfjs_default(is_android, debug, is_nightly):
      return is_android and not debug and not is_nightly
  
  
@@ -21970,7 +22197,7 @@ index ad629b0..eb299ca 100644
  
  
  @depends(toolkit)
-@@ -4602,7 +4634,7 @@ def onnxruntime_task_name(target):
+@@ -4602,7 +4639,7 @@ def onnxruntime_task_name(target):
      return f"onnxruntime-{target}"
  
  
@@ -21979,7 +22206,7 @@ index ad629b0..eb299ca 100644
      option(
          "--with-onnx-runtime",
          nargs="?",
-@@ -4650,7 +4682,7 @@ with only_when(~artifact_builds):
+@@ -4650,7 +4687,7 @@ with only_when(~artifact_builds):
      set_config("ONNX_RUNTIME", onnx_runtime_path)
      set_define("ONNX_RUNTIME", onnx_runtime_path)
  
