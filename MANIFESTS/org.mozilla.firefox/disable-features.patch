@@ -71,30 +71,96 @@ index 0ad1a4e..c9c83c8 100644
  
      return undefined;
 diff --git a/browser/actors/AboutProtectionsParent.sys.mjs b/browser/actors/AboutProtectionsParent.sys.mjs
-index 5e13194..959b051 100644
+index 5e13194..237e573 100644
 --- a/browser/actors/AboutProtectionsParent.sys.mjs
 +++ b/browser/actors/AboutProtectionsParent.sys.mjs
-@@ -3,6 +3,7 @@
-  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
- 
- import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
-+import { AppConstants } from "resource://gre/modules/AppConstants.sys.mjs";
- 
+@@ -7,23 +7,34 @@ import { XPCOMUtils } from "resource://gre/modules/XPCOMUtils.sys.mjs";
  const lazy = {};
  
-@@ -10,8 +11,11 @@ ChromeUtils.defineESModuleGetters(lazy, {
+ ChromeUtils.defineESModuleGetters(lazy, {
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
    BrowserUtils: "resource://gre/modules/BrowserUtils.sys.mjs",
++#endif
++#if defined(MOZ_PASSWORD_MANAGER) && defined(MOZ_FXA)
    FXA_PWDMGR_HOST: "resource://gre/modules/FxAccountsCommon.sys.mjs",
    FXA_PWDMGR_REALM: "resource://gre/modules/FxAccountsCommon.sys.mjs",
++#endif
 +#ifdef MOZ_PASSWORD_MANAGER
    LoginBreaches:
      "moz-src:///browser/components/aboutlogins/LoginBreaches.sys.mjs",
 +#endif
 +
++#ifdef MOZ_PASSWORD_MANAGER
    LoginHelper: "resource://gre/modules/LoginHelper.sys.mjs",
++#endif
    PrivacyMetricsService:
      "moz-src:///browser/components/protections/PrivacyMetricsService.sys.mjs",
-@@ -152,11 +156,13 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+   PrivateBrowsingUtils: "resource://gre/modules/PrivateBrowsingUtils.sys.mjs",
+ });
+ 
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+ ChromeUtils.defineLazyGetter(lazy, "fxAccounts", () => {
+   return ChromeUtils.importESModule(
+     "resource://gre/modules/FxAccounts.sys.mjs"
+   ).getFxAccountsSingleton();
+ });
+ 
++#endif
+ XPCOMUtils.defineLazyServiceGetter(
+   lazy,
+   "TrackingDBService",
+@@ -42,6 +53,7 @@ let idToTextMap = new Map([
+   [Ci.nsITrackingDBService.SOCIAL_ID, "social"],
+ ]);
+ 
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+ const MONITOR_API_ENDPOINT = Services.urlFormatter.formatURLPref(
+   "browser.contentblocking.report.endpoint_url"
+ );
+@@ -67,8 +79,13 @@ const MONITOR_RESPONSE_PROPS = [
+   "passwordsResolved",
+ ];
+ 
++#endif
++#if defined(MOZ_PASSWORD_MANAGER) || defined(MOZ_MORE_FROM_MOZILLA)
+ let gTestOverride = null;
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+ let monitorResponse = null;
++#endif
+ let entrypoint = "direct";
+ 
+ export class AboutProtectionsParent extends JSWindowActorParent {
+@@ -77,9 +94,12 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+   }
+ 
+   // Some tests wish to override certain functions with ones that mostly do nothing.
++#if defined(MOZ_PASSWORD_MANAGER) || defined(MOZ_MORE_FROM_MOZILLA)
+   static setTestOverride(callback) {
+     gTestOverride = callback;
+   }
++#endif
++
+ 
+   /**
+    * Fetches and validates data from the Monitor endpoint. If successful, then return
+@@ -87,6 +107,7 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+    *
+    * @return valid data from endpoint.
+    */
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+   async fetchUserBreachStats(token) {
+     if (monitorResponse && monitorResponse.timestamp) {
+       var timeDiff = Date.now() - monitorResponse.timestamp;
+@@ -146,17 +167,21 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+     }
+     return monitorResponse;
+   }
++#endif
++
+ 
+   /**
+    * Retrieves login data for the user.
     *
     * @return {{numLogins: number, potentiallyBreachedLogins: number, mobileDeviceConnected: boolean }}
     */
@@ -104,11 +170,11 @@ index 5e13194..959b051 100644
        return gTestOverride.getLoginData();
      }
  
-+#ifdef MOZ_FXA
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
      try {
        if (await lazy.fxAccounts.getSignedInUser()) {
          await lazy.fxAccounts.device.refreshDeviceList();
-@@ -165,13 +171,15 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+@@ -165,13 +190,15 @@ export class AboutProtectionsParent extends JSWindowActorParent {
        console.error("There was an error fetching login data: ", e.message);
      }
  
@@ -131,26 +197,29 @@ index 5e13194..959b051 100644
  
      let potentiallyBreachedLogins = null;
      // Get the stats for number of potentially breached Lockwise passwords
-@@ -182,12 +190,16 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+@@ -182,20 +209,28 @@ export class AboutProtectionsParent extends JSWindowActorParent {
          await lazy.LoginBreaches.getPotentialBreachesByLoginGUID(logins);
      }
  
 -    let mobileDeviceConnected =
-+    let mobileDeviceConnected = false;
-+#ifdef MOZ_FXA
-+    mobileDeviceConnected =
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++    const mobileDeviceConnected =
        lazy.fxAccounts.device.recentDeviceList &&
        lazy.fxAccounts.device.recentDeviceList.filter(
          device => device.type == "mobile"
        ).length;
  
++
 +#endif
 +
      return {
        numLogins: userFacingLogins,
        potentiallyBreachedLogins: potentiallyBreachedLogins
-@@ -196,6 +208,8 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+         ? potentiallyBreachedLogins.size
+         : 0,
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
        mobileDeviceConnected,
++#endif
      };
    }
 +#endif
@@ -158,35 +227,43 @@ index 5e13194..959b051 100644
  
    /**
     * @typedef {object} ProtectionsMonitorData
-@@ -212,6 +226,13 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+@@ -211,6 +246,7 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+    *
     * @return {ProtectionsMonitorData}
     */
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
    async getMonitorData() {
-+    if (
-+      !AppConstants.MOZ_FXA ||
-+      !Services.prefs.getBoolPref("browser.contentblocking.report.monitor.enabled", true)
-+    ) {
-+      return { error: true, errorMessage: "Monitor is disabled" };
-+    }
-+
      if (gTestOverride && "getMonitorData" in gTestOverride) {
        monitorResponse = gTestOverride.getMonitorData();
-       monitorResponse.timestamp = Date.now();
-@@ -287,6 +308,13 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+@@ -270,7 +306,10 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+       error: !!monitorData.errorMessage,
+     };
    }
++#endif
  
-   async VPNSubStatus() {
-+    if (
-+      !AppConstants.MOZ_FXA ||
-+      !Services.prefs.getBoolPref("browser.vpn_promo.enabled", true)
-+    ) {
-+      return false;
-+    }
 +
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+   async getMonitorScopedOAuthToken() {
+     let token = null;
+ 
+@@ -285,7 +324,10 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+ 
+     return token;
+   }
++#endif
++
+ 
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+   async VPNSubStatus() {
      // For testing, set vpn sub status manually
      if (gTestOverride && "vpnOverrides" in gTestOverride) {
-       return gTestOverride.vpnOverrides();
-@@ -309,17 +337,23 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+@@ -305,23 +347,30 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+     }
+     return subscriptions.some(sub => sub.subscriptionId == VPN_SUB_ID);
+   }
++#endif
++
+ 
    async receiveMessage(aMessage) {
      let win = this.browsingContext.top.embedderElement.documentGlobal;
      switch (aMessage.name) {
@@ -203,16 +280,22 @@ index 5e13194..959b051 100644
            origin: "about-protections",
          });
          break;
++#ifdef MOZ_FXA
        case "OpenSyncPreferences":
-+        if (!AppConstants.MOZ_FXA) {
-+          return;
-+        }
          win.openTrustedLinkIn("about:preferences#sync", "tab");
          break;
++#endif
        case "FetchContentBlockingEvents": {
-@@ -373,8 +407,11 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+         let dataToSend = {};
+         let displayNames = new Services.intl.DisplayNames(undefined, {
+@@ -370,16 +419,23 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+         return dataToSend;
+       }
+ 
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
        case "FetchMonitorData":
          return this.getMonitorData();
++#endif
  
 +#ifdef MOZ_PASSWORD_MANAGER
        case "FetchUserLoginsData":
@@ -220,8 +303,30 @@ index 5e13194..959b051 100644
 +#endif
 +
  
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
        case "ClearMonitorCache":
          monitorResponse = null;
+         break;
+ 
++#endif
+       case "RecordEntryPoint":
+         entrypoint = aMessage.data.entrypoint;
+         break;
+@@ -387,12 +443,14 @@ export class AboutProtectionsParent extends JSWindowActorParent {
+       case "FetchEntryPoint":
+         return entrypoint;
+ 
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+       case "FetchVPNSubStatus":
+         return this.VPNSubStatus();
+ 
+       case "FetchShowVPNCard":
+         return lazy.BrowserUtils.shouldShowVPNPromo();
+ 
++#endif
+       case "FetchPrivacyMetrics":
+         if (lazy.PrivateBrowsingUtils.isWindowPrivate(win)) {
+           return { isPrivate: true };
 diff --git a/browser/actors/AboutReaderParent.sys.mjs b/browser/actors/AboutReaderParent.sys.mjs
 index 4a7bac5..9556d4f 100644
 --- a/browser/actors/AboutReaderParent.sys.mjs
@@ -487,7 +592,7 @@ index 04f4e98..9d1fc89 100644
 +
 +FINAL_TARGET_PP_FILES.actors += ["AboutReaderParent.sys.mjs"]
 diff --git a/browser/app/profile/firefox.js b/browser/app/profile/firefox.js
-index aa07213..ab4b06c 100644
+index aa07213..2aa2493 100644
 --- a/browser/app/profile/firefox.js
 +++ b/browser/app/profile/firefox.js
 @@ -41,9 +41,12 @@ pref("extensions.getAddons.get.url", "https://services.addons.mozilla.org/api/v4
@@ -572,7 +677,20 @@ index aa07213..ab4b06c 100644
  // Enables alternative frecency calculation for origins.
  pref("places.frecency.origins.alternative.featureGate", false);
  
-@@ -2364,7 +2373,7 @@ pref("sidebar.expandOnHover", true);
+@@ -1960,10 +1969,12 @@ pref("prompts.defaultModalType", 3);
+ // Whether to use the discrete Top Sites component.
+ pref("browser.topsites.component.enabled", false);
+ 
++#ifdef MOZ_NEWTAB
+ pref("browser.topsites.useRemoteSetting", true);
+ // Fetch sponsored Top Sites from Mozilla Tiles Service (Contile)
+ pref("browser.topsites.contile.enabled", true);
+ pref("browser.topsites.contile.endpoint", "https://contile.services.mozilla.com/v1/tiles");
++#endif
+ 
+ // Activates preloading of the new tab url.
+ pref("browser.newtab.preload", true);
+@@ -2364,7 +2375,7 @@ pref("sidebar.expandOnHover", true);
  pref("sidebar.old-sidebar.has-used", false);
  pref("sidebar.new-sidebar.has-used", false);
  pref("sidebar.history.sortOption", "date");
@@ -581,7 +699,7 @@ index aa07213..ab4b06c 100644
  pref("sidebar.updatedBookmarks.enabled", true);
  #else
  pref("sidebar.updatedBookmarks.enabled", false);
-@@ -2379,10 +2388,12 @@ pref("sidebar.notification.badge.aichat", false);
+@@ -2379,10 +2390,12 @@ pref("sidebar.notification.badge.aichat", false);
  // Adds the contextual password manager to the launcher for existing sidebar
  // users, as long as browser.contextual-password-manager.enabled is true.
  // See browser/components/sidebar/docs/index.md.
@@ -594,7 +712,7 @@ index aa07213..ab4b06c 100644
  
  pref("browser.resourceMonitor.enabled", false);
  // Registers the Resource Monitor for sidebar new-tool migration. When
-@@ -2506,7 +2517,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
+@@ -2506,7 +2519,6 @@ pref("browser.smartwindow.agent.monitorAnnouncement", false);
  pref("browser.smartwindow.agent.expiry.noMatchDays", 60);
  pref("browser.smartwindow.agent.expiry.maxAgeDays", 90);
  
@@ -602,7 +720,43 @@ index aa07213..ab4b06c 100644
  // Smart Window: Exa search endpoint, used by the search_the_web agentic flow (bug 2037948)
  pref("browser.smartwindow.searchQuery.endpointURL", "https://mlpa-prod-prod-mozilla.freetls.fastly.net/v1/search");
  pref("browser.smartwindow.searchQuery.apiKey", "");
-@@ -2832,7 +2842,9 @@ pref("browser.contentblocking.report.vpn_regions", "as,at,au,bd,be,bg,br,ca,ch,c
+@@ -2806,50 +2818,90 @@ pref("browser.contentblocking.report.lockwise.enabled", true);
+ 
+ // Disable rotections report's Monitor card by default. The new Monitor API does
+ // not support this feature as of now. See Bug 1815751.
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.monitor.enabled", false);
++#endif
+ 
+ // Disable Protections report's Privacy Metrics card.
+ pref("browser.contentblocking.report.privacy_metrics.enabled", false);
+ 
+ // Disable the mobile promotion by default.
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.show_mobile_app", true);
++#endif
+ 
+ // Locales in which Send to Device emails are supported
+ // The most recent list of supported locales can be found at https://github.com/mozilla/bedrock/blob/6a08c876f65924651554decc57b849c00874b4e7/bedrock/settings/base.py#L963
+ pref("browser.send_to_device_locales", "de,en-GB,en-US,es-AR,es-CL,es-ES,es-MX,fr,id,pl,pt-BR,ru,zh-TW");
+ 
+ // Avoid advertising in certain regions. Comma separated string of two letter ISO 3166-1 country codes.
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.vpn_promo.disallowed_regions", "ae,by,cn,cu,iq,ir,kp,om,ru,sd,sy,tm,tr");
++#endif
+ 
+ // Default to enabling VPN promo messages to be shown when specified and allowed
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.vpn_promo.enabled", true);
++#endif
+ // Only show vpn card to certain regions. Comma separated string of two letter ISO 3166-1 country codes.
+ // The most recent list of supported countries can be found at https://support.mozilla.org/en-US/kb/mozilla-vpn-countries-available-subscribe
+ // The full lists of supported country codes can also be found at https://github.com/mozilla/bedrock/search?q=VPN_COUNTRY_CODES and https://github.com/mozilla/bedrock/search?q=VPN_MOBILE_SUB_COUNTRY_CODES
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.vpn_regions", "as,at,au,bd,be,bg,br,ca,ch,cl,co,cy,cz,de,dk,ee,eg,es,fi,fr,gb,gg,gr,hr,hu,id,ie,im,in,io,it,je,ke,kr,lt,lu,lv,ma,mp,mt,mx,my,ng,nl,no,nz,pl,pr,pt,ro,sa,se,sg,si,sk,sn,th,tr,tw,ua,ug,uk,um,us,vg,vi,vn,za");
++#endif
+ 
+ // Default to enabling pin promos to be shown where allowed.
  pref("browser.promo.pin.enabled", true);
  
  // Default to enabling Relay promos to be shown where allowed.
@@ -610,9 +764,54 @@ index aa07213..ab4b06c 100644
  pref("browser.promo.relay.enabled", true);
 +#endif
  
++#ifdef MOZ_MORE_FROM_MOZILLA
  pref("browser.contentblocking.report.hide_vpn_banner", false);
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
  pref("browser.contentblocking.report.vpn_sub_id", "sub_HrfCZF7VPHzZkA");
-@@ -3037,13 +3049,15 @@ pref("browser.migrate.preferences-entrypoint.enabled", true);
++#endif
+ 
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.monitor.url", "https://monitor.firefox.com/?entrypoint=protection_report_monitor&utm_source=about-protections");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.monitor.how_it_works.url", "https://monitor.firefox.com/about");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.monitor.sign_in_url", "https://monitor.firefox.com/oauth/init?entrypoint=protection_report_monitor&utm_source=about-protections&email=");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.monitor.preferences_url", "https://monitor.firefox.com/user/preferences");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.monitor.home_page_url", "https://monitor.firefox.com/user/dashboard");
++#endif
+ pref("browser.contentblocking.report.manage_devices.url", "https://accounts.firefox.com/settings/clients");
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.endpoint_url", "https://monitor.firefox.com/user/breach-stats?includeResolved=true");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.mobile-ios.url", "https://apps.apple.com/app/firefox-private-safe-browser/id989804926");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.mobile-android.url", "https://play.google.com/store/apps/details?id=org.mozilla.firefox&referrer=utm_source%3Dprotection_report%26utm_content%3Dmobile_promotion");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.vpn.url", "https://vpn.mozilla.org/?utm_source=firefox-browser&utm_medium=firefox-browser&utm_campaign=about-protections-card");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.vpn-promo.url", "https://vpn.mozilla.org/?utm_source=firefox-browser&utm_medium=firefox-browser&utm_campaign=about-protections-top-promo");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.vpn-android.url", "https://play.google.com/store/apps/details?id=org.mozilla.firefox.vpn&referrer=utm_source%3Dfirefox-browser%26utm_medium%3Dfirefox-browser%26utm_campaign%3Dabout-protections-mobile-vpn%26anid%3D--");
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("browser.contentblocking.report.vpn-ios.url", "https://apps.apple.com/us/app/firefox-private-network-vpn/id1489407738");
++#endif
+ 
+ // Protection Report's SUMO urls
+ pref("browser.contentblocking.report.lockwise.how_it_works.url", "https://support.mozilla.org/1/firefox/%VERSION%/%OS%/%LOCALE%/password-manager-report");
+@@ -3037,13 +3089,15 @@ pref("browser.migrate.preferences-entrypoint.enabled", true);
  // "offered"        - we have offered feature to user and they have not yet made a decision.
  // "enabled"        - user opted in to the feature.
  // "disabled"       - user opted out of the feature.
@@ -629,7 +828,7 @@ index aa07213..ab4b06c 100644
  
  // The utm_creative value is appended within the code (specific to the location on
  // where it is clicked). Be sure that if these two prefs are updated, that
-@@ -3056,6 +3070,11 @@ pref("signon.showAutoCompleteFooter", true);
+@@ -3056,6 +3110,11 @@ pref("signon.showAutoCompleteFooter", true);
  pref("signon.showAutoCompleteImport", "import");
  pref("signon.suggestImportCount", 3);
  
@@ -641,7 +840,7 @@ index aa07213..ab4b06c 100644
  // Whether the autocomplete dropdown lets users remove saved records
  // (logins, credit cards, and addresses) directly from the panel.
  pref("browser.autocomplete.removeRecords.enabled", false);
-@@ -3169,7 +3188,9 @@ pref("app.normandy.onsync_skew_sec", 600);
+@@ -3169,7 +3228,9 @@ pref("app.normandy.onsync_skew_sec", 600);
  #endif
  
  // Enable personalized extension recommendations
@@ -651,22 +850,26 @@ index aa07213..ab4b06c 100644
  
  pref("browser.engagement.recent_visited_origins.expiry", 86400); // 24 * 60 * 60 (24 hours in seconds)
  pref("browser.engagement.downloads-button.has-used", false);
-@@ -3941,3 +3962,35 @@ pref("distribution.mozillaonline.ignore", true);
+@@ -3223,9 +3284,13 @@ pref("identity.fxaccounts.toolbar.defaultVisible", true);
+ // Prefs to control Firefox Account panels that shows call to actions
+ // for other supported Mozilla products
+ pref("identity.fxaccounts.toolbar.pxiToolbarEnabled", true);
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("identity.fxaccounts.toolbar.pxiToolbarEnabled.monitorEnabled", true);
++#endif
+ pref("identity.fxaccounts.toolbar.pxiToolbarEnabled.relayEnabled", true);
++#ifdef MOZ_MORE_FROM_MOZILLA
+ pref("identity.fxaccounts.toolbar.pxiToolbarEnabled.vpnEnabled", true);
++#endif
+ 
+ // Prefs to control Mozilla account panels that shows an updated flow
+ // for users who don't have sync enabled
+@@ -3941,3 +4006,25 @@ pref("distribution.mozillaonline.ignore", true);
  #ifdef XP_MACOSX
    pref("browser.macAppMenu.setAsDefaultShown", false);
  #endif
 +
-+// Promotions and remote recommendations.
-+pref("browser.topsites.contile.enabled", false, locked);
-+pref("browser.topsites.useRemoteSetting", false, locked);
-+pref("browser.newtabpage.activity-stream.default.sites", "", locked);
-+
 +pref("browser.shell.checkDefaultBrowser", false, locked);
-+
-+// Related password-manager and Mozilla product entry points.
-+pref("browser.contentblocking.report.monitor.enabled", false, locked);
-+pref("browser.contentblocking.report.show_mobile_app", false, locked);
-+pref("browser.vpn_promo.enabled", false, locked);
 +
 +// Pinning promotions.
 +pref("browser.promo.pin.enabled", false, locked);
@@ -706,7 +909,7 @@ index 9ce7aa0..27267b0 100644
    let contributeDescReferrals = document.getElementById(
      "contributeDescReferrals"
 diff --git a/browser/base/content/appmenu-viewcache.inc.xhtml b/browser/base/content/appmenu-viewcache.inc.xhtml
-index f4d86bd..5a28156 100644
+index f4d86bd..c81621e 100644
 --- a/browser/base/content/appmenu-viewcache.inc.xhtml
 +++ b/browser/base/content/appmenu-viewcache.inc.xhtml
 @@ -21,9 +21,11 @@
@@ -762,7 +965,20 @@ index f4d86bd..5a28156 100644
        <toolbarbutton id="appMenu-extensions-themes-button"
                       class="subviewbutton"
                       data-l10n-id="appmenuitem-extensions-and-themes"
-@@ -281,10 +290,12 @@
+@@ -168,10 +177,12 @@
+                      data-l10n-id="appmenuitem-save-page"
+                      key="key_savePage"
+                      command="Browser:SavePage"/>
++#ifdef MOZ_ML
+       <toolbarbutton id="appMenu-translate-button"
+                      class="subviewbutton"
+                      data-l10n-id="appmenuitem-translate"
+                      command="cmd_translate"/>
++#endif
+       <toolbarbutton id="appMenu-find-button2"
+                      class="subviewbutton"
+                      data-l10n-id="appmenuitem-find-in-page"
+@@ -281,10 +292,12 @@
                     key="showAllHistoryKb"
                     command="Browser:ShowAllHistory"
                     />
@@ -775,7 +991,7 @@ index f4d86bd..5a28156 100644
    </panelview>
  
    <panelview id="PanelUI-profiles"
-@@ -355,10 +366,12 @@
+@@ -355,10 +368,12 @@
                     class="subviewbutton panel-subview-footer-button"
                     command="Browser:ShowAllBookmarks"
                     />
@@ -788,23 +1004,67 @@ index f4d86bd..5a28156 100644
    </panelview>
  
    <panelview id="PanelUI-profiler"
-@@ -780,6 +793,7 @@
-             </vbox>
-           </hbox>
-         </toolbarbutton>
-+#ifdef MOZ_FIREFOX_RELAY
-         <toolbarbutton id="PanelUI-fxa-menu-relay-button" class="fxa-cta-button subviewbutton subviewbutton-iconic">
+@@ -493,14 +508,18 @@
+                      class="subviewbutton"
+                      data-l10n-id="appmenu-customizetoolbar"
+                      command="cmd_CustomizeToolbars"/>
++#ifdef MOZ_ML
+       <toolbarbutton id="appmenu-abouttranslations-button"
+                      class="subviewbutton"
+                      data-l10n-id="appmenu-abouttranslations"
+                      command="cmd_openAboutTranslations"/>
++#endif
++#ifdef MOZ_PDFJS
+       <toolbarbutton id="appmenu-edit-pdf-button"
+                      class="subviewbutton"
+                      data-l10n-id="appmenu-edit-pdf"
+                      command="cmd_editPDF"/>
++#endif
+       <toolbarseparator/>
+       <html:h2 id="appmenu-developer-tools"
+           data-l10n-id="appmenu-developer-tools-subheader"
+@@ -767,10 +786,12 @@
+       <vbox id="PanelUI-fxa-menu-profile-buttons" hidden="true"/>
+       <toolbarseparator id="PanelUI-fxa-menu-profiles-separator" hidden="true"/>
+       <label id="PanelUI-fxa-menu-secure-sync-header" crop="end" class="subview-subheader" data-l10n-id="appmenu-secure-sync-header" hidden="true"/>
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+       <!-- updateCTAPanel will control if we show this panel -->
+       <vbox id="PanelUI-fxa-cta-menu" hidden="true">
+         <toolbarseparator id="PanelUI-fxa-menu-privacy-tools-separator" hidden="true"/>
+         <label crop="end" class="subview-subheader" data-l10n-id="appmenu-other-protection-header3" />
++#ifdef MOZ_MORE_FROM_MOZILLA
+         <toolbarbutton id="PanelUI-fxa-menu-monitor-button" class="fxa-cta-button subviewbutton subviewbutton-iconic">
            <hbox align="center">
-             <image class="PanelUI-fxa-menu-relay-button ctaMenuLogo" role="presentation" />
-@@ -789,6 +803,7 @@
+             <image class="PanelUI-fxa-menu-monitor-button ctaMenuLogo" role="presentation" />
+@@ -780,6 +801,8 @@
              </vbox>
            </hbox>
          </toolbarbutton>
 +#endif
++#ifdef MOZ_FIREFOX_RELAY
+         <toolbarbutton id="PanelUI-fxa-menu-relay-button" class="fxa-cta-button subviewbutton subviewbutton-iconic">
+           <hbox align="center">
+             <image class="PanelUI-fxa-menu-relay-button ctaMenuLogo" role="presentation" />
+@@ -789,6 +812,8 @@
+             </vbox>
+           </hbox>
+         </toolbarbutton>
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
          <toolbarbutton id="PanelUI-fxa-menu-vpn-button" class="fxa-cta-button subviewbutton subviewbutton-iconic">
            <hbox align="center">
              <image class="PanelUI-fxa-menu-vpn-button ctaMenuLogo" role="presentation" />
-@@ -1039,6 +1054,7 @@
+@@ -798,7 +823,9 @@
+             </vbox>
+           </hbox>
+         </toolbarbutton>
++#endif
+       </vbox>
++#endif
+     </vbox>
+   </panelview>
+ 
+@@ -1039,6 +1066,7 @@
  #include ../../components/remotecontrol/content/remoteControlPanel.inc.xhtml
  #endif
  
@@ -812,7 +1072,7 @@ index f4d86bd..5a28156 100644
    <panelview id="content-analysis-panel" class="PanelUI-subView" role="document" mainview-with-header="true">
      <vbox id="content-analysis-panel-container" role="alertdialog" aria-labelledby="content-analysis-header">
        <hbox class="panel-header">
-@@ -1053,6 +1069,8 @@
+@@ -1053,6 +1081,8 @@
      </vbox>
    </panelview>
  
@@ -821,7 +1081,7 @@ index f4d86bd..5a28156 100644
    <panelview id="PanelUI-ipprotection"
               class="PanelUI-subView"
               mainview-with-header="true"
-@@ -1095,6 +1113,8 @@
+@@ -1095,6 +1125,8 @@
      <vbox id="PanelUI-ipprotection-locations-content" class="panel-subview-body"/>
    </panelview>
  
@@ -830,7 +1090,7 @@ index f4d86bd..5a28156 100644
    <panelview id="ai-window-toggle-view" class="PanelUI-subView">
      <vbox class="panel-subview-body">
        <toolbarbutton id="ai-window-switch-classic"
-@@ -1131,6 +1151,7 @@
+@@ -1131,6 +1163,7 @@
      </vbox>
    </panelview>
  
@@ -1217,7 +1477,7 @@ index c96c058..66f0738 100644
    }
    ChromeUtils.importESModule("chrome://browser/content/urlbar/UrlbarInput.mjs", { global: "current" });
 diff --git a/browser/base/content/browser-menubar.inc.xhtml b/browser/base/content/browser-menubar.inc.xhtml
-index 4c0f4eb..9683d8a 100644
+index 4c0f4eb..cf90696 100644
 --- a/browser/base/content/browser-menubar.inc.xhtml
 +++ b/browser/base/content/browser-menubar.inc.xhtml
 @@ -16,12 +16,14 @@
@@ -1235,7 +1495,18 @@ index 4c0f4eb..9683d8a 100644
        <menuitem id="menu_newPrivateWindow"
                  command="Tools:PrivateBrowsing"
                  key="key_privatebrowsing" data-l10n-id="menu-file-new-private-window"/>
-@@ -459,9 +461,11 @@
+@@ -383,8 +385,10 @@
+ 
+       <menuitem id="menu_openFirefoxView"
+                 data-l10n-id="menu-tools-firefox-view"/>
++#ifdef MOZ_PDFJS
+       <menuitem id="menu_editPDF"
+                 command="cmd_editPDF" data-l10n-id="menu-tools-edit-pdf"/>
++#endif
+       <menuseparator id="devToolsSeparator"/>
+       <menu id="browserToolsMenu" data-l10n-id="menu-tools-browser-tools">
+         <menupopup id="menuWebDeveloperPopup" accesskey-conflicts-bug="2073896">
+@@ -459,9 +463,11 @@
                  data-l10n-id="menu-help-not-deceptive"
                  appmenu-data-l10n-id="appmenu-help-not-deceptive"
                  hidden="true"/>
@@ -1473,10 +1744,24 @@ index 7e42773..b39a1a6 100644
            ? "launch_secondary_profile_all_profiles"
            : "launch_secondary_profile",
 diff --git a/browser/base/content/browser-sets.inc.xhtml b/browser/base/content/browser-sets.inc.xhtml
-index 01ae38c..dbbf94b 100644
+index 01ae38c..d907617 100644
 --- a/browser/base/content/browser-sets.inc.xhtml
 +++ b/browser/base/content/browser-sets.inc.xhtml
-@@ -107,9 +107,11 @@
+@@ -54,9 +54,13 @@
+     <command id="cmd_findSelection" />
+ #endif
+     <command id="cmd_reportBrokenSite"/>
++#ifdef MOZ_ML
+     <command id="cmd_translate" />
+     <command id="cmd_openAboutTranslations" />
++#endif
++#ifdef MOZ_PDFJS
+     <command id="cmd_editPDF" />
++#endif
+     <command id="cmd_openReferrals" />
+     <!-- work-around bug 392512 -->
+     <command id="Browser:AddBookmarkAs" />
+@@ -107,9 +111,11 @@
      <command id="Tools:Downloads" />
      <command id="Tools:Addons" />
      <command id="cmd_openUnifiedExtensionsPanel" />
@@ -1488,7 +1773,7 @@ index 01ae38c..dbbf94b 100644
      <command id="Tools:Sanitize" />
      <command id="Tools:PrivateBrowsing" />
      <command id="Browser:Screenshot" />
-@@ -303,6 +305,7 @@
+@@ -303,6 +309,7 @@
      <key id="key_stop_mac" modifiers="accel" data-l10n-id="nav-stop-shortcut" command="Browser:Stop"/>
  #endif
  
@@ -1496,7 +1781,7 @@ index 01ae38c..dbbf94b 100644
      <key id="viewGenaiChatSidebarKb"
           data-l10n-id="ai-chatbot-sidebar-shortcut"
  #ifdef XP_MACOSX
-@@ -311,6 +314,7 @@
+@@ -311,6 +318,7 @@
           modifiers="accel,alt"
  #endif
           />
@@ -1505,10 +1790,20 @@ index 01ae38c..dbbf94b 100644
           data-l10n-id="open-tabs-sidebar-shortcut2"
  #ifdef XP_MACOSX
 diff --git a/browser/base/content/browser-sets.js b/browser/base/content/browser-sets.js
-index cd16207..d5c7cb6 100644
+index cd16207..ff0f0b6 100644
 --- a/browser/base/content/browser-sets.js
 +++ b/browser/base/content/browser-sets.js
-@@ -22,7 +22,7 @@ document.addEventListener(
+@@ -7,7 +7,9 @@ document.addEventListener(
+   () => {
+     const lazy = {};
+     ChromeUtils.defineESModuleGetters(lazy, {
++#ifdef MOZ_ML
+       TranslationsParent: "resource://gre/actors/TranslationsParent.sys.mjs",
++#endif
+       AIWindowUI:
+         "moz-src:///browser/components/aiwindow/ui/modules/AIWindowUI.sys.mjs",
+       ContainerCreationPanel:
+@@ -22,7 +24,7 @@ document.addEventListener(
        .addEventListener("command", event => {
          switch (event.target.id) {
            case "cmd_newNavigator":
@@ -1517,9 +1812,24 @@ index cd16207..d5c7cb6 100644
                AIWindow.launchWindow(
                  gBrowser?.selectedBrowser,
                  true,
-@@ -161,7 +161,9 @@ document.addEventListener(
+@@ -148,6 +150,7 @@ document.addEventListener(
+           case "cmd_findSelection":
+             gLazyFindCommand("onFindSelectionCommand");
+             break;
++#ifdef MOZ_ML
+           case "cmd_translate":
+             FullPageTranslationsPanel.open(event);
+             break;
+@@ -157,11 +160,16 @@ document.addEventListener(
+               targetLanguage: "derive",
+             }).catch(console.error);
+             break;
++#endif
++#ifdef MOZ_PDFJS
+           case "cmd_editPDF":
              switchToTabHavingURI("about:pdf", true);
              break;
++#endif
            case "cmd_openReferrals":
 -            lazy.Referrals.openReferralsTab(window, "app_menu");
 +            if (AppConstants.MOZ_REFERRALS) {
@@ -1528,7 +1838,7 @@ index cd16207..d5c7cb6 100644
              break;
            case "Browser:AddBookmarkAs":
              PlacesCommandHook.bookmarkPage();
-@@ -307,7 +309,9 @@ document.addEventListener(
+@@ -307,7 +315,9 @@ document.addEventListener(
              OpenBrowserWindow({ aiWindow: false });
              break;
            case "Tools:AIWindow":
@@ -1539,7 +1849,7 @@ index cd16207..d5c7cb6 100644
              break;
            case "Tools:ChatsHistory":
              FirefoxViewHandler.openTab("chats");
-@@ -385,10 +389,16 @@ document.addEventListener(
+@@ -385,10 +395,16 @@ document.addEventListener(
            BookmarkingUI.toggleBookmarksToolbar("shortcut");
            break;
          case "viewGenaiChatSidebarKb": {
@@ -1597,68 +1907,292 @@ index ea6e0a6..de2d0f4 100644
      };
  
 diff --git a/browser/base/content/browser-sync.js b/browser/base/content/browser-sync.js
-index b850813..635f69b 100644
+index b850813..8000f94 100644
 --- a/browser/base/content/browser-sync.js
 +++ b/browser/base/content/browser-sync.js
-@@ -52,8 +52,12 @@ const FXA_CTA_UTM_PARAMS = {
+@@ -3,10 +3,14 @@
+  * file, You can obtain one at http://mozilla.org/MPL/2.0/. */
+ 
+ const {
++#ifdef MOZ_MORE_FROM_MOZILLA
+   FX_MONITOR_OAUTH_CLIENT_ID,
++#endif
+   FX_RELAY_OAUTH_CLIENT_ID,
+   SCOPE_APP_SYNC,
++#ifdef MOZ_MORE_FROM_MOZILLA
+   VPN_OAUTH_CLIENT_ID,
++#endif
+ } = ChromeUtils.importESModule(
+   "resource://gre/modules/FxAccountsCommon.sys.mjs"
+ );
+@@ -42,20 +46,34 @@ const APP_MENU_SIGN_IN_PROMO_DISMISSED_PREF =
+ 
+ // Campaign params shared by every product CTA in the Mozilla account toolbar
+ // panel. The per-variant utm_content is added by gSync._ctaURL.
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+ const FXA_CTA_UTM_PARAMS = {
+   utm_medium: "referral",
+   utm_source: "firefox-desktop",
+   utm_campaign: "toolbar",
+ };
++#endif
+ 
+ // Locales are intentionally omitted: all three sites redirect to the visitor's
  // locale, and hardcoding one would send non-English users to English pages.
++#ifdef MOZ_MORE_FROM_MOZILLA
  const MONITOR_NEW_USER_URL = "https://monitor.mozilla.org/";
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
  const MONITOR_EXISTING_USER_URL = "https://monitor.mozilla.org/user/dashboard/";
++#endif
 +#ifdef MOZ_FIREFOX_RELAY
  const RELAY_NEW_USER_URL = "https://relay.firefox.com/";
 +#endif
 +#ifdef MOZ_FIREFOX_RELAY
  const RELAY_EXISTING_USER_URL = "https://relay.firefox.com/accounts/profile/";
 +#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
  const VPN_NEW_USER_URL = "https://www.mozilla.org/products/vpn/";
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
  const VPN_EXISTING_USER_URL = "https://www.mozilla.org/products/vpn/download/";
++#endif
  
-@@ -1985,9 +1989,12 @@ var gSync = {
+ this.SyncedTabsPanelList = class SyncedTabsPanelList {
+   static sRemoteTabsDeckIndices = {
+@@ -1574,7 +1592,9 @@ var gSync = {
+     // to show some different text to the user
+     if (this.FXA_CTA_MENU_ENABLED) {
+       this.updateFxAPanel(UIState.get());
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+       this.updateCTAPanel();
++#endif
+     }
+ 
+     const avatarIconVariant =
+@@ -1982,15 +2002,22 @@ var gSync = {
+       case "PanelUI-fxa-menu-account-signout-button":
+         this.disconnect();
+         break;
++#ifdef MOZ_MORE_FROM_MOZILLA
        case "PanelUI-fxa-menu-monitor-button":
          this.openMonitorLink(button);
          break;
++#endif
 +#ifdef MOZ_FIREFOX_RELAY
        case "PanelUI-fxa-menu-relay-button":
          this.openRelayLink(button);
          break;
 +#endif
 +
++#ifdef MOZ_MORE_FROM_MOZILLA
        case "PanelUI-fxa-menu-vpn-button":
          this.openVPNLink(button);
          break;
-@@ -4036,6 +4043,7 @@ var gSync = {
++#endif
+       case "PanelUI-fxa-menu-sendtab-sign-in-button":
+         this.signInToSync(button);
+         break;
+@@ -2042,7 +2069,9 @@ var gSync = {
+     this.updateSyncStatus(state);
+     this.updateFxAPanel(state);
+     this.ensureFxaDevices();
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+     this.fetchListOfOAuthClients();
++#endif
+   },
+ 
+   // Ensure we have *something* in `fxAccounts.device.recentDeviceList` as some
+@@ -2093,6 +2122,7 @@ var gSync = {
+    *
+    * @returns {Promise<boolean>} - Resolves to true if successful, false otherwise.
+    */
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+   async fetchListOfOAuthClients() {
+     if (!this.isSignedIn) {
+       console.info("Skipping fetching other attached clients");
+@@ -2106,6 +2136,8 @@ var gSync = {
+       return false;
+     }
+   },
++#endif
++
+ 
+   async toggleAccountPanel(anchor = null, aEvent) {
+     // Don't show the panel if the window is in customization mode.
+@@ -2157,24 +2189,22 @@ var gSync = {
+         return;
+       }
+ 
+-      // If we're signed out but have the PXI pref enabled
+-      // we should show the PXI panel instead of taking the user
+-      // straight to FxA sign-in
++      this.updateFxAPanel(UIState.get());
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+       if (this.FXA_CTA_MENU_ENABLED) {
+-        this.updateFxAPanel(UIState.get());
+         this.updateCTAPanel(anchor);
+-        PanelUI.showSubView("PanelUI-fxa", anchor, aEvent);
+-      } else {
+-        this.updateFxAPanel(UIState.get());
+-        PanelUI.showSubView("PanelUI-fxa", anchor, aEvent);
+       }
++#endif
++      PanelUI.showSubView("PanelUI-fxa", anchor, aEvent);
+       return;
+     }
+     // If the user is signed in and we have the PXI pref enabled then add
+     // the pxi panel to the existing toolbar
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+     if (this.FXA_CTA_MENU_ENABLED) {
+       this.updateCTAPanel(anchor);
+     }
++#endif
+ 
+     if (!gFxaToolbarAccessed) {
+       Services.prefs.setBoolPref("identity.fxaccounts.toolbar.accessed", true);
+@@ -3993,10 +4023,14 @@ var gSync = {
+    *  @returns {boolean}
+    *   Returns true/false whether the current account has the associated client
+    */
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+   hasClientForId(clientId) {
+     return this._attachedClients?.some(c => !!c.id && c.id === clientId);
+   },
++#endif
++
+ 
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+   updateCTAPanel(anchor) {
+     const mainPanelEl = PanelMultiView.getViewNode(
+       document,
+@@ -4017,6 +4051,7 @@ var gSync = {
+       return;
+     }
+ 
++#ifdef MOZ_MORE_FROM_MOZILLA
+     // Monitor checks
+     let monitorPanelEl = PanelMultiView.getViewNode(
+       document,
+@@ -4036,6 +4071,8 @@ var gSync = {
        descriptionId: "appmenuitem-monitor-description2",
      });
  
++#endif
 +#ifdef MOZ_FIREFOX_RELAY
      // Relay checks
      let relayPanelEl = PanelMultiView.getViewNode(
        document,
-@@ -4057,6 +4065,8 @@ var gSync = {
+@@ -4057,6 +4094,9 @@ var gSync = {
        descriptionId: "appmenuitem-relay-description2",
      });
  
 +
 +#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
      // VPN checks
      let VpnPanelEl = PanelMultiView.getViewNode(
        document,
-@@ -4126,6 +4136,7 @@ var gSync = {
+@@ -4077,6 +4117,7 @@ var gSync = {
+       descriptionId: "appmenuitem-vpn-description5",
+     });
+ 
++#endif
+     let privacyToolsSeparatorEl = PanelMultiView.getViewNode(
+       document,
+       "PanelUI-fxa-menu-privacy-tools-separator"
+@@ -4085,6 +4126,8 @@ var gSync = {
+ 
+     mainPanelEl.hidden = false;
+   },
++#endif
++
+ 
+   /**
+    * Updates the title and description of a privacy tools CTA button depending
+@@ -4104,6 +4147,7 @@ var gSync = {
+    * @param {string} options.descriptionId
+    *   Fluent id for the default (promo) description.
+    */
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+   updateCTAButtonStrings(
+     buttonEl,
+     { inUse, titleId, inUseTitleId, descriptionId }
+@@ -4116,7 +4160,10 @@ var gSync = {
+       document.l10n.setAttributes(descriptionEl, descriptionId);
+     }
+   },
++#endif
+ 
++
++#ifdef MOZ_MORE_FROM_MOZILLA
+   openMonitorLink(sourceElement) {
+     this.emitFxaToolbarTelemetry("monitor_cta", sourceElement);
+     this.openCtaLink(
+@@ -4125,7 +4172,10 @@ var gSync = {
+       this._ctaURL(MONITOR_EXISTING_USER_URL, "existing-user-global")
      );
    },
++#endif
++
  
 +#ifdef MOZ_FIREFOX_RELAY
    openRelayLink(sourceElement) {
      this.emitFxaToolbarTelemetry("relay_cta", sourceElement);
      this.openCtaLink(
-@@ -4134,6 +4145,7 @@ var gSync = {
+@@ -4134,7 +4184,9 @@ var gSync = {
        this._ctaURL(RELAY_EXISTING_USER_URL, "existing-user-global")
      );
    },
 +#endif
  
++#ifdef MOZ_MORE_FROM_MOZILLA
    openVPNLink(sourceElement) {
      this.emitFxaToolbarTelemetry("vpn_cta", sourceElement);
+     this.openCtaLink(
+@@ -4143,6 +4195,8 @@ var gSync = {
+       this._ctaURL(VPN_EXISTING_USER_URL, "existing-user-global")
+     );
+   },
++#endif
++
+ 
+   /**
+    * Builds a product CTA URL, attaching the shared campaign params plus a
+@@ -4153,6 +4207,7 @@ var gSync = {
+    *   Identifies which CTA variant the user saw, e.g. "new-user-global".
+    * @returns {URL}
+    */
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+   _ctaURL(baseUrl, utmContent) {
+     const url = new URL(baseUrl);
+     for (const [key, value] of Object.entries(FXA_CTA_UTM_PARAMS)) {
+@@ -4161,6 +4216,8 @@ var gSync = {
+     url.searchParams.set("utm_content", utmContent);
+     return url;
+   },
++#endif
++
+ 
+   /**
+    * Opens a product CTA, deep-linking users who already have the service
+@@ -4172,6 +4229,7 @@ var gSync = {
+    * @param {URL} defaultUrl
+    * @param {URL} signedInUrl
+    */
++#if defined(MOZ_MORE_FROM_MOZILLA) || defined(MOZ_FIREFOX_RELAY)
+   openCtaLink(clientId, defaultUrl, signedInUrl) {
+     const url =
+       this.isSignedIn && this.hasClientForId(clientId)
+@@ -4181,6 +4239,8 @@ var gSync = {
+     this.openLink(url);
+     PanelUI.hide();
+   },
++#endif
++
+ 
+   /**
+    * Returns any experimental copy that we want to try for FxA sign-in CTAs in
 diff --git a/browser/base/content/browser-trustPanel.js b/browser/base/content/browser-trustPanel.js
 index 41725be..769459a 100644
 --- a/browser/base/content/browser-trustPanel.js
@@ -3502,7 +4036,7 @@ index cedb02e..ddc5c8a 100644
          "#browsingHistoryAndDownloads"
        )) {
 diff --git a/browser/base/content/test/browser-sync/browser_fxa_cta_links.js b/browser/base/content/test/browser-sync/browser_fxa_cta_links.js
-index 6158b06..1a59fc9 100644
+index 6158b06..2cab70b 100644
 --- a/browser/base/content/test/browser-sync/browser_fxa_cta_links.js
 +++ b/browser/base/content/test/browser-sync/browser_fxa_cta_links.js
 @@ -26,13 +26,17 @@ const PRODUCTS = [
@@ -3530,8 +4064,17 @@ index 6158b06..1a59fc9 100644
    {
      name: "vpn",
      method: "openVPNLink",
+@@ -40,7 +44,7 @@ const PRODUCTS = [
+     newUserURL: `https://www.mozilla.org/products/vpn/?${NEW_USER}`,
+     existingUserURL: `https://www.mozilla.org/products/vpn/download/?${EXISTING_USER}`,
+   },
+-];
++].filter(product => product.name === "relay" || AppConstants.MOZ_MORE_FROM_MOZILLA);
+ 
+ /**
+  * Invokes a product CTA with a stubbed account state and returns the URL that
 diff --git a/browser/base/content/test/browser-sync/browser_sync.js b/browser/base/content/test/browser-sync/browser_sync.js
-index 8a0e43e..43cda1c 100644
+index 8a0e43e..a345dda 100644
 --- a/browser/base/content/test/browser-sync/browser_sync.js
 +++ b/browser/base/content/test/browser-sync/browser_sync.js
 @@ -1456,7 +1456,9 @@ add_task(async function test_experiment_ui_state_unconfigured() {
@@ -3565,7 +4108,18 @@ index 8a0e43e..43cda1c 100644
    await BrowserTestUtils.openNewForegroundTab(gBrowser, "https://example.com/");
  
    Services.prefs.setBoolPref(
-@@ -1640,14 +1644,18 @@ add_task(async function test_ui_privacy_tools_in_use_signedin() {
+@@ -1616,7 +1620,9 @@ add_task(async function test_ui_privacy_tools_in_use_signedin() {
+   // account, and stub the network fetch so our injected client list is not
+   // clobbered.
+   sandbox.stub(UIState, "get").returns(state);
+-  sandbox.stub(gSync, "fetchListOfOAuthClients").resolves(true);
++  if (AppConstants.MOZ_MORE_FROM_MOZILLA || AppConstants.MOZ_FIREFOX_RELAY) {
++    sandbox.stub(gSync, "fetchListOfOAuthClients").resolves(true);
++  }
+ 
+   gSync.updateAllUI(state);
+ 
+@@ -1640,14 +1646,18 @@ add_task(async function test_ui_privacy_tools_in_use_signedin() {
        "PanelUI-fxa-menu-account-signout-button",
        "PanelUI-fxa-cta-menu",
        "PanelUI-fxa-menu-monitor-button",
@@ -3586,7 +4140,18 @@ index 8a0e43e..43cda1c 100644
      ],
    });
  
-@@ -1750,14 +1758,18 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
+@@ -1731,7 +1741,9 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
+ 
+   const sandbox = sinon.createSandbox();
+   sandbox.stub(UIState, "get").returns(state);
+-  sandbox.stub(gSync, "fetchListOfOAuthClients").resolves(true);
++  if (AppConstants.MOZ_MORE_FROM_MOZILLA || AppConstants.MOZ_FIREFOX_RELAY) {
++    sandbox.stub(gSync, "fetchListOfOAuthClients").resolves(true);
++  }
+ 
+   gSync.updateAllUI(state);
+ 
+@@ -1750,14 +1762,18 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
      enabledItems: [
        "PanelUI-fxa-cta-menu",
        "PanelUI-fxa-menu-monitor-button",
@@ -3607,7 +4172,7 @@ index 8a0e43e..43cda1c 100644
        "PanelUI-fxa-menu-vpn-button",
      ],
    });
-@@ -1767,10 +1779,14 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
+@@ -1767,10 +1783,14 @@ add_task(async function test_ui_privacy_tools_all_in_use_signedin() {
        buttonId: "PanelUI-fxa-menu-monitor-button",
        titleId: "appmenuitem-monitor-title-signed-in",
      },
@@ -3676,12 +4241,21 @@ index 3b8782f..1baacc8 100644
  
    let supportMenu = Services.policies.getSupportMenu();
 diff --git a/browser/base/jar.mn b/browser/base/jar.mn
-index 1583e51..5dce178 100644
+index 1583e51..96a3c8f 100644
 --- a/browser/base/jar.mn
 +++ b/browser/base/jar.mn
-@@ -18,7 +18,9 @@ browser.jar:
+@@ -13,18 +13,26 @@ browser.jar:
+         content/browser/aboutRobots.xhtml             (content/aboutRobots.xhtml)
+         content/browser/aboutRobots.js                (content/aboutRobots.js)
+         content/browser/aboutRobots.css               (content/aboutRobots.css)
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
+         content/browser/logos/etp-mobile.svg          (content/logos/etp-mobile.svg)
++#endif
+         content/browser/logos/firefox-enterprise.svg  (content/logos/firefox-enterprise.svg)
          content/browser/logos/lockwise.svg            (content/logos/lockwise.svg)
++#ifdef MOZ_MORE_FROM_MOZILLA
          content/browser/logos/monitor.svg             (content/logos/monitor.svg)
++#endif
          content/browser/logos/passkey.svg             (content/logos/passkey.svg)
 +#ifdef MOZ_FIREFOX_RELAY
          content/browser/logos/relay.svg               (content/logos/relay.svg)
@@ -3689,7 +4263,15 @@ index 1583e51..5dce178 100644
          content/browser/logos/relay-monochrome.svg               (content/logos/relay-monochrome.svg)
          content/browser/logos/send.svg                (content/logos/send.svg)
          content/browser/logos/share-firefox.svg       (content/logos/share-firefox.svg)
-@@ -33,13 +35,13 @@ browser.jar:
+         content/browser/logos/tracking-protection-dark-theme.svg (content/logos/tracking-protection-dark-theme.svg)
+         content/browser/logos/tracking-protection.svg (content/logos/tracking-protection.svg)
++#ifdef MOZ_MORE_FROM_MOZILLA
+         content/browser/logos/vpn.svg                 (content/logos/vpn.svg)
++#endif
+         content/browser/logos/vpn-promo-logo.svg      (content/logos/vpn-promo-logo.svg)
+         content/browser/kit-signed-out.svg            (content/kit-signed-out.svg)
+         content/browser/aboutRobots-icon.png          (content/aboutRobots-icon.png)
+@@ -33,13 +41,13 @@ browser.jar:
          content/browser/aboutTabCrashed.js            (content/aboutTabCrashed.js)
          content/browser/aboutTabCrashed.xhtml         (content/aboutTabCrashed.xhtml)
          content/browser/blanktab.html                 (content/blanktab.html)
@@ -3706,7 +4288,7 @@ index 1583e51..5dce178 100644
          content/browser/browser-customization.js      (content/browser-customization.js)
          content/browser/browser-data-submission-info-bar.js (content/browser-data-submission-info-bar.js)
  #ifndef MOZILLA_OFFICIAL
-@@ -49,21 +51,23 @@ browser.jar:
+@@ -49,21 +57,23 @@ browser.jar:
          content/browser/browser-gestureSupport.js           (content/browser-gestureSupport.js)
          content/browser/browser-init.js                     (content/browser-init.js)
          content/browser/browser-main.js                     (content/browser-main.js)
@@ -3718,7 +4300,8 @@ index 1583e51..5dce178 100644
 +*       content/browser/browser-places.js                   (content/browser-places.js)
          content/browser/browser-profiles.js                 (content/browser-profiles.js)
          content/browser/browser-safebrowsing.js             (content/browser-safebrowsing.js)
-         content/browser/browser-sets.js                     (content/browser-sets.js)
+-        content/browser/browser-sets.js                     (content/browser-sets.js)
++*       content/browser/browser-sets.js                     (content/browser-sets.js)
          content/browser/browser-siteIdentity.js             (content/browser-siteIdentity.js)
          content/browser/browser-sitePermissionPanel.js      (content/browser-sitePermissionPanel.js)
          content/browser/browser-siteProtections.js          (content/browser-siteProtections.js)
@@ -3734,7 +4317,7 @@ index 1583e51..5dce178 100644
          content/browser/browser-unified-extensions.js       (content/browser-unified-extensions.js)
          content/browser/browser-graphics-utils.js           (content/browser-graphics-utils.js)
          content/browser/browser-webrtc.js                   (content/browser-webrtc.js)
-@@ -73,7 +77,7 @@ browser.jar:
+@@ -73,7 +83,7 @@ browser.jar:
          content/browser/pageinfo/pageInfo.js                (content/pageinfo/pageInfo.js)
          content/browser/pageinfo/pageInfo.css               (content/pageinfo/pageInfo.css)
          content/browser/pageinfo/permissions.js             (content/pageinfo/permissions.js)
@@ -3743,7 +4326,7 @@ index 1583e51..5dce178 100644
          content/browser/robot.ico                           (content/robot.ico)
          content/browser/static-robot.png                    (content/static-robot.png)
          content/browser/safeMode.css                        (content/safeMode.css)
-@@ -81,12 +85,12 @@ browser.jar:
+@@ -81,12 +91,12 @@ browser.jar:
          content/browser/safeMode.xhtml                      (content/safeMode.xhtml)
          content/browser/sanitize_v2.xhtml                   (content/sanitize_v2.xhtml)
          content/browser/sanitizeDialog.js                   (content/sanitizeDialog.js)
@@ -3759,7 +4342,7 @@ index 1583e51..5dce178 100644
          content/browser/contentTheme.js                     (content/contentTheme.js)
  #ifdef XP_MACOSX
  *       content/browser/hiddenWindowMac.xhtml         (content/hiddenWindowMac.xhtml)
-@@ -99,8 +103,10 @@ browser.jar:
+@@ -99,8 +109,10 @@ browser.jar:
  % override chrome://global/content/license.html chrome://browser/content/license.html
          content/browser/blockedSite.xhtml               (content/blockedSite.xhtml)
          content/browser/blockedSite.js                  (content/blockedSite.js)
@@ -5200,12 +5783,16 @@ index fc021e4..428ba2c 100644
    content/browser/asrouter/assets/hnt-center-animated-no-loop.svg        (content/assets/hnt-center-animated-no-loop.svg)
 +#endif
 diff --git a/browser/components/asrouter/modules/ASRouter.sys.mjs b/browser/components/asrouter/modules/ASRouter.sys.mjs
-index 54ef631..c6dc3ff 100644
+index 54ef631..758c598 100644
 --- a/browser/components/asrouter/modules/ASRouter.sys.mjs
 +++ b/browser/components/asrouter/modules/ASRouter.sys.mjs
-@@ -2513,7 +2513,10 @@ export class _ASRouter {
+@@ -2511,9 +2511,14 @@ export class _ASRouter {
+ 
+     let message = null;
      const PromoInfo = {
++#ifdef MOZ_MORE_FROM_MOZILLA
        VPN: { enabledPref: "browser.vpn_promo.enabled" },
++#endif
        PIN: { enabledPref: "browser.promo.pin.enabled" },
 +#ifdef MOZ_FIREFOX_RELAY
        RELAY: { enabledPref: "browser.promo.relay.enabled" },
@@ -5214,6 +5801,24 @@ index 54ef631..c6dc3ff 100644
      };
      await this.loadMessagesFromAllProviders();
  
+@@ -2533,9 +2538,14 @@ export class _ASRouter {
+         m =>
+           !(
+             m.template === "pb_newtab" &&
+-            !Services.prefs.getBoolPref(
+-              PromoInfo[m.content?.promoType]?.enabledPref,
+-              true
++            (
++#ifndef MOZ_MORE_FROM_MOZILLA
++              m.content?.promoType === "VPN" ||
++#endif
++              !Services.prefs.getBoolPref(
++                PromoInfo[m.content?.promoType]?.enabledPref,
++                true
++              )
+             )
+           )
+       ),
 diff --git a/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs b/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
 index fcae9ae..3b47069 100644
 --- a/browser/components/asrouter/modules/ASRouterTargeting.sys.mjs
@@ -5489,7 +6094,7 @@ index fcae9ae..3b47069 100644
        sortedMessages
      );
 diff --git a/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs b/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
-index c494008..02a08c8 100644
+index c494008..0000073 100644
 --- a/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
 +++ b/browser/components/asrouter/modules/ASRouterTriggerListeners.sys.mjs
 @@ -198,7 +198,9 @@ export const ASRouterTriggerListeners = new Map([
@@ -5502,6 +6107,22 @@ index c494008..02a08c8 100644
        ],
        _lastValues: null,
  
+@@ -1167,6 +1169,7 @@ export const ASRouterTriggerListeners = new Map([
+     },
+   ],
+ 
++#ifdef MOZ_MORE_FROM_MOZILLA
+   [
+     "captivePortalLogin",
+     {
+@@ -1215,6 +1218,7 @@ export const ASRouterTriggerListeners = new Map([
+     },
+   ],
+ 
++#endif
+   [
+     "preferenceObserver",
+     {
 diff --git a/browser/components/asrouter/modules/MenuMessage.sys.mjs b/browser/components/asrouter/modules/MenuMessage.sys.mjs
 index cbf43ac..aa81eaa 100644
 --- a/browser/components/asrouter/modules/MenuMessage.sys.mjs
@@ -5691,6 +6312,19 @@ index 0bf6e18..3a74af7 100644
 +    SPHINX_TREES["docs"] = "docs"
 +
 +    EXTRA_PP_JS_MODULES.asrouter += ["modules/ASRouterTriggerListeners.sys.mjs"]
+diff --git a/browser/components/asrouter/tests/unit/ASRouterTriggerListeners.test.js b/browser/components/asrouter/tests/unit/ASRouterTriggerListeners.test.js
+index 2eae893..3f3b911 100644
+--- a/browser/components/asrouter/tests/unit/ASRouterTriggerListeners.test.js
++++ b/browser/components/asrouter/tests/unit/ASRouterTriggerListeners.test.js
+@@ -326,7 +326,7 @@ describe("ASRouterTriggerListeners", () => {
+     });
+   });
+ 
+-  describe("captivePortal", () => {
++  (captivePortalLoginListener ? describe : describe.skip)("captivePortal", () => {
+     describe("observe", () => {
+       it("should not call the trigger handler if _shouldShowCaptivePortalVPNPromo returns false", () => {
+         sandbox
 diff --git a/browser/components/backup/BackupService.sys.mjs b/browser/components/backup/BackupService.sys.mjs
 index 1a2a670..71b95ce 100644
 --- a/browser/components/backup/BackupService.sys.mjs
@@ -11277,10 +11911,10 @@ index 74fd58c..61a0e5a 100644
 +support-files = ["file_downstream_form.html"]
 diff --git a/browser/components/preferences/tests/browser_downstream_features.js b/browser/components/preferences/tests/browser_downstream_features.js
 new file mode 100644
-index 0000000..56d6dff
+index 0000000..b006d3b
 --- /dev/null
 +++ b/browser/components/preferences/tests/browser_downstream_features.js
-@@ -0,0 +1,332 @@
+@@ -0,0 +1,340 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -11500,6 +12134,17 @@ index 0000000..56d6dff
 +});
 +
 +add_task(async function test_no_pdf_viewer_advertised_or_offered_in_settings() {
++  for (const id of [
++    "appmenu-edit-pdf-button",
++    "menu_editPDF",
++    "cmd_editPDF",
++    "appmenu-abouttranslations-button",
++    "appMenu-translate-button",
++    "cmd_translate",
++    "cmd_openAboutTranslations",
++  ]) {
++    ok(!document.getElementById(id), `Excluded feature has no menu or command: ${id}`);
++  }
 +  await BrowserTestUtils.withNewTab(
 +    { gBrowser, url: "https://example.com/" },
 +    async browser => {
@@ -11576,9 +12221,6 @@ index 0000000..56d6dff
 +      await ContentTaskUtils.waitForCondition(() =>
 +        !content.document.querySelector(".lockwise-card, .monitor-card, .vpn-card, .vpn-banner, #mobile-hanger")
 +      );
-+      Assert.equal(await page.RPMSendQuery("FetchVPNSubStatus", {}), false);
-+      const monitor = await page.RPMSendQuery("FetchMonitorData", {});
-+      Assert.equal(monitor.error, true);
 +      Assert.ok(content.document.getElementById("graph-wrapper"),
 +        "Ordinary site protection statistics remain available");
 +    });
@@ -11932,28 +12574,589 @@ index 0eafa20..561abfe 100644
      BUG_COMPONENT = ("Toolkit", "Startup and Profile System")
 +
 +FINAL_TARGET_PP_FILES.actors += ["ProfilesParent.sys.mjs"]
+diff --git a/browser/components/protections/content/protections.css b/browser/components/protections/content/protections.css
+index 89eb61b..9812f0f 100644
+--- a/browser/components/protections/content/protections.css
++++ b/browser/components/protections/content/protections.css
+@@ -111,15 +111,21 @@ h2 {
+   line-height: initial;
+   min-height: initial;
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ #vpn-banner-link {
+   grid-area: 1 / 6 / 1 / -1;
+ }
+ 
++
++
+ .new-banner .wrapper div:nth-child(1) {
+   grid-area: 1 / 1 / 1 / 6;
+   padding-inline-end: 15px;
+ }
++%endif
++
+ 
+ .lockwise-card.has-logins .wrapper div:nth-child(1) {
+   grid-area: 1 / 1 / 1 / 6;
+@@ -138,11 +144,15 @@ h2 {
+ .card.has-logins .wrapper div:nth-child(1) {
+   grid-area: 1 / 1 / 1 / -1;
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ .vpn-card.subscribed .wrapper div:nth-child(1) {
+   padding-inline-end: 29px;
+   grid-area: 1 / 1 / 1 / 7;
+ }
++%endif
++
+ 
+ /* We want to hide certain components depending on its state. */
+ .no-logins .monitor-scanned-wrapper,
+@@ -185,16 +195,22 @@ a.hidden,
+   margin: 0 auto;
+   z-index: 1;
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ .vpn-card .icon {
+   width: var(--size-image-medium);
+   height: var(--size-image-medium);
+ }
+ 
++
++
+ .new-banner .icon {
+   width: 50px;
+   height: 50px;
+ }
++%endif
++
+ 
+ @media (prefers-color-scheme: dark) {
+   :root {
+@@ -617,11 +633,15 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   background-color: var(--cryptominer-color);
+   grid-area: cryptominer;
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ #mobile-hanger {
+   grid-column: 1;
+   grid-row: 3;
+ }
++%endif
++
+ 
+ .etp-card {
+   margin-top: 31px;
+@@ -695,19 +715,27 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   grid-area: 2 / 5 / 2 / 7;
+   margin-inline-end: 15px;
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ .vpn-card.subscribed #get-vpn-link {
+   display: none;
+ }
+ 
++
++
+ .vpn-card:not(.subscribed) .content.subscribed {
+   display: none;
+ }
+ 
++
++
+ .vpn-card.subscribed .content:not(.subscribed) {
+   display: none;
+ }
+ 
++
++
+ /* Monitor card */
+ .monitor-info-wrapper {
+   display: grid;
+@@ -716,12 +744,16 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   grid-column-end: 7;
+ }
+ 
++
++
+ .monitor-scanned-wrapper {
+   margin-block-start: 24px;
+   font-size: 0.85em;
+   display: block;
+ }
+ 
++
++
+ .monitor-breaches-wrapper {
+   display: grid;
+   grid-area: 2 / 1 / 2 / 8;
+@@ -729,6 +761,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   margin-bottom: 24px;
+ }
+ 
++
++
+ .monitor-partial-breaches-wrapper {
+   display: grid;
+   grid-area: 2 / 1 / 2 / 8;
+@@ -736,12 +770,16 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   margin-block: 24px;
+ }
+ 
++
++
+ .monitor-partial-breaches-header {
+   grid-area: 1 / 1 / 1 / 7;
+   margin-inline-end: 15px;
+   margin-block: 6px;
+ }
+ 
++
++
+ #monitor-partial-breaches-percentage {
+   font-size: 0.93em;
+   cursor: default;
+@@ -749,6 +787,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   float: inline-end;
+ }
+ 
++
++
+ .progress-bar {
+   grid-area: 2 / 1 / 2 / 7;
+   margin-inline-start: 15px;
+@@ -760,16 +800,22 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   direction: rtl;
+ }
+ 
++
++
+ .progress-bar:dir(rtl) {
+   direction: ltr;
+   background: linear-gradient(-45deg, #0250bb 0%, #9059ff 100%);
+ }
+ 
++
++
+ .progress-bar::-moz-progress-bar {
+   background: white;
+   border-radius: 0 var(--border-radius-small) var(--border-radius-small) 0;
+ }
+ 
++
++
+ .monitor-partial-breaches-motivation-text {
+   grid-template-columns: repeat(7, 1fr);
+   grid-area: 3 / 1 / 3 / 8;
+@@ -777,18 +823,24 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   display: grid;
+ }
+ 
++
++
+ .monitor-partial-breaches-motivation-wrapper {
+   display: grid;
+   grid-template-columns: repeat(7, 1fr);
+   grid-area: 2 / 1 / 2 / 8;
+ }
+ 
++
++
+ #monitor-partial-breaches-motivation-title {
+   font-weight: var(--font-weight-bold);
+   grid-area: 1 / 1 / 1 / 7;
+   margin-inline-end: 15px;
+ }
+ 
++
++
+ #monitor-breaches-description,
+ #monitor-partial-breaches-motivation-desc {
+   grid-area: 1 / 1 / 1 / 5;
+@@ -796,37 +848,51 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   margin-inline-end: 15px;
+ }
+ 
++
++
+ .monitor-breaches-header {
+   margin-top: 30px;
+   grid-area: 1 / 1 / 1 / 8;
+ }
+ 
++
++
+ .monitor-breaches-description-wrapper {
+   display: grid;
+   grid-template-columns: repeat(7, 1fr);
+   grid-area: 2 / 1 / 2 / 8;
+ }
+ 
++
++
+ #monitor-partial-breaches-icon,
+ #monitor-breaches-icon {
+   vertical-align: middle;
+   margin-inline-end: 2px;
+ }
+ 
++
++
+ #monitor-partial-breaches-title {
+   font-size: 0.93em;
+ }
+ 
++
++
+ #monitor-breaches-title {
+   font-weight: var(--font-weight-bold);
+ }
+ 
++
++
+ #monitor-breaches-title,
+ #monitor-partial-breaches-title,
+ #monitor-partial-breaches-motivation-title {
+   cursor: default;
+ }
+ 
++
++
+ .monitor-partial-breaches-link-wrapper,
+ .monitor-breaches-link-wrapper {
+   margin-block: auto;
+@@ -837,6 +903,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   display: flex;
+ }
+ 
++
++
+ #monitor-breaches-link,
+ #monitor-partial-breaches-link {
+   color: inherit;
+@@ -845,6 +913,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   width: 157.267px;
+   padding: 9px;
+ }
++%endif
++
+ 
+ .lockwise-card #lockwise-header-content > a,
+ .monitor-card #monitor-header-content > a {
+@@ -852,6 +922,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   margin-block-start: 5px;
+   width: max-content;
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ .monitor-card.has-logins #monitor-body-content {
+   display: grid;
+@@ -859,11 +931,15 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   align-items: center;
+ }
+ 
++
++
+ .monitor-card .card-body {
+   padding-top: 0;
+   border-block-start: none;
+ }
+ 
++
++
+ .monitor-block {
+   display: flex;
+   flex-direction: column;
+@@ -872,68 +948,98 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   margin-inline-end: 15px;
+ }
+ 
++
++
+ .monitor-block a {
+   outline: none;
+   color: #ffffff;
+   padding: 19px 0;
+ }
+ 
++
++
+ .monitor-block a:hover {
+   text-decoration: none;
+   color: #ffffff;
+ }
+ 
++
++
+ .email {
+   background: linear-gradient(162.33deg, #ab71ff 0%, #9059ff 100%);
+   grid-column: 1;
+ }
+ 
++
++
+ .email:hover {
+   background: linear-gradient(162.33deg, #7d43d1 0%, #7740e6 100%);
+ }
+ 
++
++
+ .email:dir(rtl) {
+   background: linear-gradient(197.67deg, #ab71ff 0%, #9059ff 100%);
+ }
+ 
++
++
+ .email:dir(rtl):hover {
+   background: linear-gradient(197.67deg, #7d43d1 0%, #7740e6 100%);
+ }
+ 
++
++
+ .breaches {
+   background: linear-gradient(162.33deg, #9059ff 0%, #7542e5 100%);
+   grid-column: 2;
+ }
+ 
++
++
+ .breaches:hover {
+   background: linear-gradient(162.33deg, #7740e6 0%, #4714b7 100%);
+ }
+ 
++
++
+ .breaches:dir(rtl) {
+   background: linear-gradient(197.67deg, #9059ff 0%, #7542e5 100%);
+ }
+ 
++
++
+ .breaches:dir(rtl):hover {
+   background: linear-gradient(197.67deg, #7740e6 0%, #4714b7 100%);
+ }
+ 
++
++
+ .passwords {
+   background: linear-gradient(162.33deg, #7542e5 0%, #592acb 100%);
+   grid-column: 3;
+ }
+ 
++
++
+ .passwords:hover {
+   background: linear-gradient(162.33deg, #4714b7 0%, #2b009d 100%);
+ }
+ 
++
++
+ .passwords:dir(rtl) {
+   background: linear-gradient(197.67deg, #7542e5 0%, #592acb 100%);
+ }
+ 
++
++
+ .passwords:dir(rtl):hover {
+   background: linear-gradient(197.67deg, #4714b7 0%, #2b009d 100%);
+ }
+ 
++
++
+ .monitor-stat {
+   display: flex;
+   font-size: 1.75em;
+@@ -944,10 +1050,14 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   flex-wrap: wrap;
+ }
+ 
++
++
+ .monitor-icon {
+   margin-inline-end: 3px;
+ }
+ 
++
++
+ .icon-med {
+   width: 24px;
+   height: 24px;
+@@ -959,6 +1069,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   vertical-align: middle;
+ }
+ 
++
++
+ .info-text {
+   font-size: 0.75em;
+   line-height: 13px;
+@@ -966,6 +1078,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   display: inline-block;
+ }
+ 
++
++
+ .number-of-breaches.block {
+   font-size: 1.45em;
+   background-color: var(--breaches-background-color);
+@@ -974,6 +1088,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   width: 70px;
+   height: 48px;
+ }
++%endif
++
+ 
+ #manage-protections,
+ #sign-up-for-monitor-link,
+@@ -1078,12 +1194,16 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+     opacity: 0.02;
+   }
+ }
++%if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++
+ 
+ .new-banner {
+   width: 100%;
+   background: var(--feature-banner-color);
+ }
+ 
++
++
+ .banner-wrapper {
+   width: 763px;
+   display: grid;
+@@ -1094,6 +1214,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   padding: 12px var(--card-padding);
+ }
+ 
++
++
+ .new-banner .banner-title {
+   margin: 0;
+   line-height: 1.25;
+@@ -1101,6 +1223,8 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   font-size: inherit;
+ }
+ 
++
++
+ .new-banner .content {
+   margin-block: 5px 0;
+   font-size: 0.88em;
+@@ -1108,24 +1232,35 @@ label[for="tab-cryptominer"]:hover ~ #highlight-hover {
+   color: var(--text-color-deemphasized);
+ }
+ 
++
++
+ .new-banner .exit-icon {
+   top: auto;
+   inset-inline-end: 30px;
+ }
+ 
++
++
+ .vpn-card .title-wrapper {
+   display: grid;
+   grid-template-columns: 24px auto;
+ }
+ 
++
++
+ .vpn-card:not(.subscribed) .card-title {
+   grid-area: 1 / 1 / 1 / -1;
+ }
+ 
++
++
+ .vpn-card.subscribed .card-title {
+   margin-inline-start: 3px;
+ }
+ 
++
++
+ .vpn-card:not(.subscribed) #check-icon {
+   display: none;
+ }
++%endif
 diff --git a/browser/components/protections/content/protections.html b/browser/components/protections/content/protections.html
-index 65ebb49..d9449c9 100644
+index 65ebb49..5c90d05 100644
 --- a/browser/components/protections/content/protections.html
 +++ b/browser/components/protections/content/protections.html
-@@ -479,6 +479,7 @@
+@@ -29,6 +29,7 @@
+   </head>
+ 
+   <body>
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+     <div class="new-banner vpn-banner hidden">
+       <div class="banner-wrapper">
+         <img class="icon" src="chrome://browser/content/logos/vpn.svg" />
+@@ -55,6 +56,7 @@
+         </div>
+       </div>
+     </div>
++#endif
+     <div id="report-content">
+       <h1
+         id="report-title"
+@@ -292,6 +294,7 @@
+             <div id="graph-total-summary"></div>
+           </div>
+         </div>
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
+         <div id="mobile-hanger" class="card-body hidden">
+           <div class="body-wrapper">
+             <button
+@@ -330,7 +333,9 @@
+             </div>
+           </div>
+         </div>
++#endif
+       </moz-card>
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+       <!-- Markup for Monitor card. -->
+       <moz-card class="card monitor-card hidden">
+         <div class="card-header">
+@@ -478,7 +483,9 @@
+           </div>
          </div>
        </moz-card>
++#endif
        <!-- Markup for passwords card. -->
 +#ifdef MOZ_PASSWORD_MANAGER
        <moz-card class="card lockwise-card hidden">
          <div class="card-header">
            <img class="icon" src="chrome://browser/content/logos/lockwise.svg" />
-@@ -524,6 +525,7 @@
+@@ -524,6 +531,8 @@
            </div>
          </div> -->
        </moz-card>
 +#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
        <moz-card class="card vpn-card hidden">
          <div class="card-header">
            <img class="icon" src="chrome://browser/content/logos/vpn.svg" />
+@@ -568,6 +577,7 @@
+           </div>
+         </div>
+       </moz-card>
++#endif
+     </div>
+   </body>
+ </html>
 diff --git a/browser/components/protections/content/protections.mjs b/browser/components/protections/content/protections.mjs
-index f6e6ac5..80b2918 100644
+index f6e6ac5..c2715a3 100644
 --- a/browser/components/protections/content/protections.mjs
 +++ b/browser/components/protections/content/protections.mjs
 @@ -2,9 +2,6 @@
@@ -11975,7 +13178,7 @@ index f6e6ac5..80b2918 100644
    if (searchParamsChanged) {
      let newURL = protocol + pathname;
      let params = searchParams.toString();
-@@ -387,30 +384,38 @@ document.addEventListener("DOMContentLoaded", () => {
+@@ -387,30 +384,40 @@ document.addEventListener("DOMContentLoaded", () => {
      to: todayInMs,
    }).then(createGraph);
  
@@ -11998,6 +13201,7 @@ index f6e6ac5..80b2918 100644
 -  let iosMobileAppLink = document.getElementById("ios-mobile-inline-link");
 -  iosMobileAppLink.href = RPMGetStringPref(
 -    "browser.contentblocking.report.mobile-ios.url"
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
 +  const showMobileApp = RPMGetBoolPref(
 +    "browser.contentblocking.report.show_mobile_app"
    );
@@ -12031,12 +13235,13 @@ index f6e6ac5..80b2918 100644
 +  } else {
 +    document.getElementById("mobile-hanger").remove();
 +  }
++#endif
  
 +#ifdef MOZ_PASSWORD_MANAGER
    let lockwiseEnabled = RPMGetBoolPref(
      "browser.contentblocking.report.lockwise.enabled",
      true
-@@ -418,39 +423,39 @@ document.addEventListener("DOMContentLoaded", () => {
+@@ -418,39 +425,46 @@ document.addEventListener("DOMContentLoaded", () => {
  
    let lockwiseCard;
    if (lockwiseEnabled) {
@@ -12066,7 +13271,11 @@ index f6e6ac5..80b2918 100644
 -        .classList.toggle("hidden", false);
 -    }
 -  });
-+  if (lockwiseEnabled || showMobileApp) {
++  if (lockwiseEnabled
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
++      || showMobileApp
++#endif
++  ) {
 +    RPMSendQuery("FetchUserLoginsData", {}).then(data => {
 +      if (lockwiseCard) {
 +        // Once data for the user is retrieved, display the lockwise card.
@@ -12076,15 +13285,18 @@ index f6e6ac5..80b2918 100644
 -  // For tests
 -  const lockwiseUI = document.querySelector(".lockwise-card");
 -  lockwiseUI.dataset.enabled = lockwiseEnabled;
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
 +      if (showMobileApp && !data.mobileDeviceConnected) {
 +        document
 +          .getElementById("mobile-hanger")
 +          .classList.toggle("hidden", false);
 +      }
++#endif
 +    });
 +  }
  
 +#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
    let monitorEnabled = RPMGetBoolPref(
      "browser.contentblocking.report.monitor.enabled",
      true
@@ -12094,7 +13306,7 @@ index f6e6ac5..80b2918 100644
      // Show the Monitor card.
      const monitorUI = document.querySelector(".card.monitor-card.hidden");
      monitorUI.classList.remove("hidden");
-@@ -458,12 +463,10 @@ document.addEventListener("DOMContentLoaded", () => {
+@@ -458,12 +472,11 @@ document.addEventListener("DOMContentLoaded", () => {
  
      const monitorCard = new MonitorCard(document);
      monitorCard.init();
@@ -12106,11 +13318,15 @@ index f6e6ac5..80b2918 100644
 -  const monitorUI = document.querySelector(".monitor-card");
 -  monitorUI.dataset.enabled = monitorEnabled;
 -
++#endif
    const privacyMetricsEnabled = RPMGetBoolPref(
      "browser.contentblocking.report.privacy_metrics.enabled",
      false
-@@ -474,10 +477,11 @@ document.addEventListener("DOMContentLoaded", () => {
+@@ -472,12 +485,15 @@ document.addEventListener("DOMContentLoaded", () => {
+     document.querySelector("privacy-metrics-card").classList.remove("hidden");
+   }
  
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
    const VPNEnabled = RPMGetBoolPref("browser.vpn_promo.enabled", true);
    if (VPNEnabled) {
 +    const { default: VPNCard } = await import("./vpn-card.mjs");
@@ -12123,27 +13339,206 @@ index f6e6ac5..80b2918 100644
 -  // For tests
 -  const vpnUI = document.querySelector(".vpn-card");
 -  vpnUI.dataset.enabled = VPNEnabled;
++#endif
  });
 diff --git a/browser/components/protections/jar.mn b/browser/components/protections/jar.mn
-index b3454b7..2d53865 100644
+index b3454b7..39630c8 100644
 --- a/browser/components/protections/jar.mn
 +++ b/browser/components/protections/jar.mn
-@@ -3,11 +3,13 @@
+@@ -3,11 +3,17 @@
  # file, You can obtain one at http://mozilla.org/MPL/2.0/.
  
  browser.jar:
 +#ifdef MOZ_PASSWORD_MANAGER
      content/browser/lockwise-card.mjs                      (content/lockwise-card.mjs)
 +#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
      content/browser/monitor-card.mjs                       (content/monitor-card.mjs)
++#endif
      content/browser/privacy-metrics-card.mjs               (content/privacy-metrics-card.mjs)
      content/browser/privacy-metrics-card.css               (content/privacy-metrics-card.css)
-     content/browser/protections.css                       (content/protections.css)
+-    content/browser/protections.css                       (content/protections.css)
 -    content/browser/protections.html                      (content/protections.html)
 -    content/browser/protections.mjs                        (content/protections.mjs)
++*   content/browser/protections.css                       (content/protections.css)
 +*   content/browser/protections.html                      (content/protections.html)
 +*   content/browser/protections.mjs                        (content/protections.mjs)
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
      content/browser/vpn-card.mjs                           (content/vpn-card.mjs)
++#endif
+diff --git a/browser/components/protections/test/browser/browser.toml b/browser/components/protections/test/browser/browser.toml
+index 56d5510..c658593 100644
+--- a/browser/components/protections/test/browser/browser.toml
++++ b/browser/components/protections/test/browser/browser.toml
+@@ -10,8 +10,10 @@ support-files = [
+ ["browser_privacy_metrics_card.js"]
+ 
+ ["browser_protections_lockwise.js"]
++skip-if = ["!password_manager"]
+ 
+ ["browser_protections_monitor.js"]
++skip-if = ["!more_from_mozilla || !mozilla_accounts"]
+ 
+ ["browser_protections_report_ui.js"]
+ 
+@@ -21,3 +23,4 @@ skip-if = [
+ ]
+ 
+ ["browser_protections_vpn.js"]
++skip-if = ["!more_from_mozilla || !mozilla_accounts"]
+diff --git a/browser/components/protections/test/browser/browser_protections_report_ui.js b/browser/components/protections/test/browser/browser_protections_report_ui.js
+index 1e70945..a70f179 100644
+--- a/browser/components/protections/test/browser/browser_protections_report_ui.js
++++ b/browser/components/protections/test/browser/browser_protections_report_ui.js
+@@ -1017,7 +1017,7 @@ add_task(async function test_etp_custom_protections_off() {
+ 
+ // Ensure that the ETP mobile promotion card is shown when the pref is on and
+ // there are no mobile devices connected.
+-add_task(async function test_etp_mobile_promotion_pref_on() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function test_etp_mobile_promotion_pref_on() {
+   AboutProtectionsParent.setTestOverride(mockGetLoginDataWithSyncedDevices());
+   await SpecialPowers.pushPrefEnv({
+     set: [["browser.contentblocking.report.show_mobile_app", true]],
+@@ -1065,7 +1065,7 @@ add_task(async function test_etp_mobile_promotion_pref_on() {
+ 
+ // Test that ETP mobile promotion is not shown when the pref is off,
+ // even if no mobile devices are synced.
+-add_task(async function test_etp_mobile_promotion_pref_on() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function test_etp_mobile_promotion_pref_on() {
+   AboutProtectionsParent.setTestOverride(mockGetLoginDataWithSyncedDevices());
+   await SpecialPowers.pushPrefEnv({
+     set: [["browser.contentblocking.report.show_mobile_app", false]],
+diff --git a/browser/components/protections/test/browser/browser_protections_telemetry.js b/browser/components/protections/test/browser/browser_protections_telemetry.js
+index e04f827..073ae8b 100644
+--- a/browser/components/protections/test/browser/browser_protections_telemetry.js
++++ b/browser/components/protections/test/browser/browser_protections_telemetry.js
+@@ -101,7 +101,7 @@ async function clearProtectionsEvents() {
+   Services.fog.testResetFOG();
+ }
+ 
+-add_task(async function checkTelemetryLoadEvents() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function checkTelemetryLoadEvents() {
+   await SpecialPowers.pushPrefEnv({
+     set: [
+       ["browser.contentblocking.database.enabled", false],
+@@ -139,7 +139,7 @@ let addArbitraryTimeout = async () => {
+   await new Promise(c => setTimeout(c, 2000));
+ };
+ 
+-add_task(async function checkTelemetryClickEvents() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function checkTelemetryClickEvents() {
+   await SpecialPowers.pushPrefEnv({
+     set: [
+       ["browser.contentblocking.database.enabled", true],
+@@ -610,7 +610,7 @@ add_task(async function test_save_telemetry() {
+ 
+ // Test that telemetry is sent if entrypoint param is included,
+ // and test that it is recorded as default if entrypoint param is not properly included
+-add_task(async function checkTelemetryLoadEventForEntrypoint() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function checkTelemetryLoadEventForEntrypoint() {
+   await SpecialPowers.pushPrefEnv({
+     set: [
+       ["browser.contentblocking.database.enabled", false],
+@@ -657,7 +657,7 @@ add_task(async function checkTelemetryLoadEventForEntrypoint() {
+ 
+ // This test is skipping due to failures on try, it passes locally.
+ // Test that telemetry is sent from the vpn card
+-add_task(async function checkTelemetryClickEventsVPN() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function checkTelemetryClickEventsVPN() {
+   if (Services.sysinfo.getProperty("name") != "Windows_NT") {
+     ok(true, "User is on an unsupported platform, the vpn card will not show");
+     return;
+@@ -773,7 +773,7 @@ add_task(async function checkTelemetryClickEventsVPN() {
+ 
+ // This test is skipping due to failures on try, it passes locally.
+ // Test that telemetry is sent from the vpn banner
+-add_task(async function checkTelemetryEventsVPNBanner() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA || !AppConstants.MOZ_FXA || !AppConstants.MOZ_PASSWORD_MANAGER }, async function checkTelemetryEventsVPNBanner() {
+   if (Services.sysinfo.getProperty("name") != "Windows_NT") {
+     ok(true, "User is on an unsupported platform, the vpn card will not show");
+     return;
+diff --git a/browser/components/protections/test/browser/head.js b/browser/components/protections/test/browser/head.js
+index 054a0ff..bbcf3d4 100644
+--- a/browser/components/protections/test/browser/head.js
++++ b/browser/components/protections/test/browser/head.js
+@@ -6,12 +6,6 @@
+ 
+ "use strict";
+ 
+-const nsLoginInfo = new Components.Constructor(
+-  "@mozilla.org/login-manager/loginInfo;1",
+-  Ci.nsILoginInfo,
+-  "init"
+-);
+-
+ ChromeUtils.defineESModuleGetters(this, {
+   Region: "resource://gre/modules/Region.sys.mjs",
+ });
+@@ -20,25 +14,7 @@ const { SearchTestUtils } = ChromeUtils.importESModule(
+   "resource://testing-common/SearchTestUtils.sys.mjs"
+ );
+ 
+-const TEST_LOGIN1 = new nsLoginInfo(
+-  "https://example.com/",
+-  "https://example.com/",
+-  null,
+-  "user1",
+-  "pass1",
+-  "username",
+-  "password"
+-);
+ 
+-const TEST_LOGIN2 = new nsLoginInfo(
+-  "https://2.example.com/",
+-  "https://2.example.com/",
+-  null,
+-  "user2",
+-  "pass2",
+-  "username",
+-  "password"
+-);
+ 
+ // Used to replace AboutProtectionsHandler.getLoginData in front-end tests.
+ const mockGetLoginDataWithSyncedDevices = (
+@@ -77,7 +53,9 @@ const mockGetMonitorData = data => {
+ };
+ 
+ registerCleanupFunction(async function head_cleanup() {
+-  await Services.logins.removeAllUserFacingLoginsAsync();
++  if (AppConstants.MOZ_PASSWORD_MANAGER) {
++    await Services.logins.removeAllUserFacingLoginsAsync();
++  }
+ });
+ 
+ // Used to replace AboutProtectionsParent.VPNSubStatus
+@@ -94,3 +72,27 @@ const promiseSetHomeRegion = async region => {
+   Region._setHomeRegion(region);
+   await promise;
+ };
++
++if (AppConstants.MOZ_PASSWORD_MANAGER) {
++  const nsLoginInfo = new Components.Constructor(
++    "@mozilla.org/login-manager/loginInfo;1", Ci.nsILoginInfo, "init"
++  );
++  this.TEST_LOGIN1 = new nsLoginInfo(
++    "https://example.com/",
++    "https://example.com/",
++    null,
++    "user1",
++    "pass1",
++    "username",
++    "password"
++  );
++  this.TEST_LOGIN2 = new nsLoginInfo(
++    "https://2.example.com/",
++    "https://2.example.com/",
++    null,
++    "user2",
++    "pass2",
++    "username",
++    "password"
++  );
++}
 diff --git a/browser/components/search/SearchUIUtils.sys.mjs b/browser/components/search/SearchUIUtils.sys.mjs
 index d2a1a93..0fb6a8a 100644
 --- a/browser/components/search/SearchUIUtils.sys.mjs
@@ -13961,10 +15356,10 @@ index 728c6b1..725359a 100644
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.tabbrowser += ["Tabbrowser.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..780cd22
+index 0000000..432f9b3
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,434 @@
+@@ -0,0 +1,429 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -14022,15 +15417,6 @@ index 0000000..780cd22
 +});
 +
 +add_task(function test_disabled_features_cannot_be_reenabled() {
-+  for (const name of [
-+    "browser.topsites.contile.enabled",
-+    "browser.topsites.useRemoteSetting",
-+  ]) {
-+    Assert.ok(Services.prefs.prefIsLocked(name), name);
-+    Services.prefs.setBoolPref(name, true);
-+    Assert.equal(Services.prefs.getBoolPref(name), false, name);
-+    Services.prefs.clearUserPref(name);
-+  }
 +  Assert.ok(!("@mozilla.org/login-manager;1" in Cc));
 +  Assert.ok("@mozilla.org/passwordmanager/authpromptfactory;1" in Cc);
 +  Assert.ok(!("@mozilla.org/weave/service;1" in Cc));
@@ -14039,6 +15425,16 @@ index 0000000..780cd22
 +  for (const uri of [
 +    "chrome://browser/content/places/places.xhtml",
 +    "chrome://browser/content/places/places.js",
++    "resource://app/defaults/settings/main/ai-window-prompts.json",
++    "resource://app/defaults/settings/main/newtab-section-layouts.json",
++    "resource://app/defaults/settings/main/newtab-sections-ordering.json",
++    "resource://app/defaults/settings/main/newtab-wallpapers-v2.json",
++    "resource://app/defaults/settings/main/sites-classification.json",
++    "resource://app/defaults/settings/main/top-sites.json",
++    "resource://app/defaults/settings/main/translations-models.json",
++    "resource://app/defaults/settings/main/translations-wasm.json",
++    "chrome://browser/content/monitor-card.mjs",
++    "chrome://browser/content/vpn-card.mjs",
 +    "resource:///modules/AboutHomeStartupCache.sys.mjs",
 +    "resource:///modules/AboutNewTabRedirector.sys.mjs",
 +    "moz-src:///browser/components/newtab/AboutNewTabComponents.sys.mjs",
@@ -14293,7 +15689,6 @@ index 0000000..780cd22
 +    "resource://gre/modules/BrowserUtils.sys.mjs"
 +  );
 +  for (const type of [
-+    BrowserUtils.PromoType.VPN,
 +    BrowserUtils.PromoType.PIN,
 +  ]) {
 +    Assert.equal(BrowserUtils.shouldShowPromo(type), false);
@@ -14358,30 +15753,25 @@ index 0000000..780cd22
 +  }
 +});
 +
-+add_task(async function test_recommended_sites_are_empty_without_disabling_local_sites() {
++add_task(async function test_recommended_sites_are_absent_without_disabling_local_sites() {
++  const { TopSites, DEFAULT_TOP_SITES } = ChromeUtils.importESModule(
++    "resource:///modules/topsites/TopSites.sys.mjs"
++  );
++  Assert.equal(TopSites._getRemoteConfig, undefined);
 +  const pref = "browser.newtabpage.activity-stream.default.sites";
-+  Assert.ok(Services.prefs.prefIsLocked(pref));
-+  Services.prefs.setStringPref(pref, "https://example.com/");
++  const sandbox = sinon.createSandbox();
 +  try {
-+    Assert.equal(Services.prefs.getStringPref(pref), "");
-+    const { TopSites, DEFAULT_TOP_SITES } = ChromeUtils.importESModule(
-+      "resource:///modules/topsites/TopSites.sys.mjs"
-+    );
-+    const sandbox = sinon.createSandbox();
-+    try {
-+      const refresh = sandbox.stub(TopSites, "refresh").resolves();
-+      const remote = sandbox.stub(TopSites, "_getRemoteConfig").throws(
-+        new Error("Default recommendations must not load")
-+      );
-+      await TopSites._readDefaults();
-+      Assert.equal(DEFAULT_TOP_SITES.length, 0);
-+      Assert.ok(remote.notCalled);
-+      Assert.ok(refresh.calledOnce, "Local site refresh still runs");
-+    } finally {
-+      sandbox.restore();
-+    }
++    const refresh = sandbox.stub(TopSites, "refresh").resolves();
++    Services.prefs.setStringPref(pref, "https://example.com/");
++    await TopSites._readDefaults();
++    Assert.deepEqual(DEFAULT_TOP_SITES.map(site => site.url), [
++      "https://example.com/",
++    ]);
++    Assert.ok(refresh.calledOnce, "Local site refresh still runs");
 +  } finally {
++    sandbox.restore();
 +    Services.prefs.clearUserPref(pref);
++    DEFAULT_TOP_SITES.length = 0;
 +  }
 +});
 +
@@ -14409,6 +15799,190 @@ index 7d7592d..24d6a21 100644
  ["test_startupTelemetry_launchOnLoginState.js"]
 +
 +["test_downstream_features.js"]
+diff --git a/browser/components/topsites/TopSites.sys.mjs b/browser/components/topsites/TopSites.sys.mjs
+index d71acc5..1f26920 100644
+--- a/browser/components/topsites/TopSites.sys.mjs
++++ b/browser/components/topsites/TopSites.sys.mjs
+@@ -21,7 +21,9 @@ ChromeUtils.defineESModuleGetters(lazy, {
+   NetUtil: "resource://gre/modules/NetUtil.sys.mjs",
+   NewTabUtils: "resource://gre/modules/NewTabUtils.sys.mjs",
+   PlacesUtils: "resource://gre/modules/PlacesUtils.sys.mjs",
++#ifdef MOZ_NEWTAB
+   Region: "resource://gre/modules/Region.sys.mjs",
++#endif
+   RemoteSettings: "resource://services-settings/remote-settings.sys.mjs",
+   SearchService: "moz-src:///toolkit/components/search/SearchService.sys.mjs",
+ });
+@@ -64,10 +66,14 @@ const SEARCH_FILTERS = [
+   "duckduckgo",
+ ];
+ 
++#ifdef MOZ_NEWTAB
+ const REMOTE_SETTING_DEFAULTS_PREF = "browser.topsites.useRemoteSetting";
++#endif
+ const DEFAULT_SITES_OVERRIDE_PREF =
+   "browser.newtabpage.activity-stream.default.sites";
++#ifdef MOZ_NEWTAB
+ const DEFAULT_SITES_EXPERIMENTS_PREF_BRANCH = "browser.topsites.experiment.";
++#endif
+ 
+ function getShortHostnameForCurrentSearch() {
+   const url = lazy.NewTabUtils.shortHostname(
+@@ -85,7 +91,7 @@ class _TopSites {
+    */
+   #initPromise = null;
+   #searchShortcuts = [];
+-  #sites = [];
++#literal   #sites = [];
+ 
+   constructor() {
+     this._tippyTopProvider = new TippyTopProvider();
+@@ -150,11 +156,17 @@ class _TopSites {
+     }
+     // If the feed was previously disabled PREFS_INITIAL_VALUES was never received
+     Services.obs.addObserver(this, "browser-search-engine-modified");
++#ifdef MOZ_NEWTAB
+     Services.obs.addObserver(this, "browser-region-updated");
++#endif
+     Services.obs.addObserver(this, "newtab-linkBlocked");
++#ifdef MOZ_NEWTAB
+     Services.prefs.addObserver(REMOTE_SETTING_DEFAULTS_PREF, this);
++#endif
+     Services.prefs.addObserver(DEFAULT_SITES_OVERRIDE_PREF, this);
++#ifdef MOZ_NEWTAB
+     Services.prefs.addObserver(DEFAULT_SITES_EXPERIMENTS_PREF_BRANCH, this);
++#endif
+     Services.prefs.addObserver(NO_DEFAULT_SEARCH_TILE_PREF, this);
+     Services.prefs.addObserver(SEARCH_SHORTCUTS_ENGINES, this);
+     Services.prefs.addObserver(TOP_SITES_ROWS_PREF, this);
+@@ -171,11 +183,17 @@ class _TopSites {
+       return;
+     }
+     Services.obs.removeObserver(this, "browser-search-engine-modified");
++#ifdef MOZ_NEWTAB
+     Services.obs.removeObserver(this, "browser-region-updated");
++#endif
+     Services.obs.removeObserver(this, "newtab-linkBlocked");
++#ifdef MOZ_NEWTAB
+     Services.prefs.removeObserver(REMOTE_SETTING_DEFAULTS_PREF, this);
++#endif
+     Services.prefs.removeObserver(DEFAULT_SITES_OVERRIDE_PREF, this);
++#ifdef MOZ_NEWTAB
+     Services.prefs.removeObserver(DEFAULT_SITES_EXPERIMENTS_PREF_BRANCH, this);
++#endif
+     Services.prefs.removeObserver(NO_DEFAULT_SEARCH_TILE_PREF, this);
+     Services.prefs.removeObserver(SEARCH_SHORTCUTS_ENGINES, this);
+     Services.prefs.removeObserver(TOP_SITES_ROWS_PREF, this);
+@@ -210,9 +228,11 @@ class _TopSites {
+         }
+         this.refresh({ broadcast: true });
+         break;
++#ifdef MOZ_NEWTAB
+       case "browser-region-updated":
+         this._readDefaults();
+         break;
++#endif
+       case "newtab-linkBlocked":
+         this.frecentCache.expire();
+         this.pinnedCache.expire();
+@@ -221,7 +241,9 @@ class _TopSites {
+       case "nsPref:changed":
+         switch (data) {
+           case DEFAULT_SITES_OVERRIDE_PREF:
++#ifdef MOZ_NEWTAB
+           case REMOTE_SETTING_DEFAULTS_PREF:
++#endif
+             this._readDefaults();
+             break;
+           case NO_DEFAULT_SEARCH_TILE_PREF:
+@@ -239,11 +261,13 @@ class _TopSites {
+             }
+             this.refresh();
+             break;
++#ifdef MOZ_NEWTAB
+           default:
+             if (data.startsWith(DEFAULT_SITES_EXPERIMENTS_PREF_BRANCH)) {
+               this._readDefaults();
+             }
+             break;
++#endif
+         }
+         break;
+     }
+@@ -335,11 +359,14 @@ class _TopSites {
+    * _readDefaults - sets DEFAULT_TOP_SITES
+    */
+   async _readDefaults({ isStartup = false } = {}) {
++#ifdef MOZ_NEWTAB
+     this._useRemoteSetting = false;
+ 
+     if (!Services.prefs.getBoolPref(REMOTE_SETTING_DEFAULTS_PREF)) {
++#endif
+       let sites = Services.prefs.getStringPref(DEFAULT_SITES_OVERRIDE_PREF, "");
+       await this.refreshDefaults(sites, { isStartup });
++#ifdef MOZ_NEWTAB
+       return;
+     }
+ 
+@@ -382,6 +409,7 @@ class _TopSites {
+     }
+ 
+     await this.refresh({ isStartup });
++#endif
+   }
+ 
+   async refreshDefaults(sites, { isStartup = false } = {}) {
+@@ -403,6 +431,7 @@ class _TopSites {
+     await this.refresh({ isStartup });
+   }
+ 
++#ifdef MOZ_NEWTAB
+   async _getRemoteConfig(firstTime = true) {
+     if (!this._remoteConfig) {
+       this._remoteConfig = await lazy.RemoteSettings("top-sites");
+@@ -487,6 +516,7 @@ class _TopSites {
+ 
+     return result;
+   }
++#endif
+ 
+   /**
+    * shouldFilterSearchTile - is default filtering enabled and does a given hostname match the user's default search engine?
+@@ -522,9 +552,13 @@ class _TopSites {
+         .filter(s => s); // Filter out empty strings
+       const newInsertedShortcuts = [];
+ 
+-      let shouldPin = this._useRemoteSetting
+-        ? DEFAULT_TOP_SITES.filter(s => s.searchTopSite).map(s => s.hostname)
+-        : Services.prefs.getStringPref(SEARCH_SHORTCUTS_ENGINES, "").split(",");
++      let shouldPin =
++#ifdef MOZ_NEWTAB
++        this._useRemoteSetting
++          ? DEFAULT_TOP_SITES.filter(s => s.searchTopSite).map(s => s.hostname)
++          :
++#endif
++        Services.prefs.getStringPref(SEARCH_SHORTCUTS_ENGINES, "").split(",");
+       shouldPin = shouldPin
+         .map(getSearchProvider)
+         .filter(s => s && s.shortURL !== this._currentSearchHostname);
+diff --git a/browser/components/topsites/moz.build b/browser/components/topsites/moz.build
+index cf03a78..d53886e 100644
+--- a/browser/components/topsites/moz.build
++++ b/browser/components/topsites/moz.build
+@@ -5,7 +5,6 @@
+ EXTRA_JS_MODULES.topsites += [
+     "constants.mjs",
+     "TippyTopProvider.sys.mjs",
+-    "TopSites.sys.mjs",
+ ]
+ 
+ XPCSHELL_TESTS_MANIFESTS += ["test/unit/xpcshell.toml"]
+@@ -14,3 +13,5 @@ with Files("**"):
+     BUG_COMPONENT = ("Firefox", "Top Sites")
+ 
+ JAR_MANIFESTS += ["jar.mn"]
++
++EXTRA_PP_JS_MODULES.topsites += ["TopSites.sys.mjs"]
 diff --git a/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs b/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs
 index fcd93bc..cb0d464 100644
 --- a/browser/components/urlbar/ActionsProviderQuickActions.sys.mjs
@@ -14470,7 +16044,7 @@ index fcd93bc..cb0d464 100644
        // Loop over all the prefixes of the word, ie
        // "", "w", "wo", "wor", stopping just before the full
 diff --git a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
-index 6405921..0b5470c 100644
+index 6405921..5fb7ce0 100644
 --- a/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
 +++ b/browser/components/urlbar/QuickActionsLoaderDefault.sys.mjs
 @@ -74,7 +74,11 @@ const DEFAULT_ACTIONS = {
@@ -14485,7 +16059,22 @@ index 6405921..0b5470c 100644
    },
    bookmarks: {
      l10nCommands: ["quickactions-cmd-bookmarks", "quickactions-bookmarks2"],
-@@ -190,12 +194,15 @@ const DEFAULT_ACTIONS = {
+@@ -120,12 +124,14 @@ const DEFAULT_ACTIONS = {
+     label: "quickactions-downloads2",
+     onPick: openUrlFun("about:downloads"),
+   },
++#ifdef MOZ_PDFJS
+   editpdf: {
+     l10nCommands: ["quickactions-cmd-editpdf"],
+     icon: "chrome://global/skin/icons/pdf.svg",
+     label: "quickactions-editpdf",
+     onPick: openUrlFun("about:pdf"),
+   },
++#endif
+   extensions: {
+     l10nCommands: ["quickactions-cmd-extensions2"],
+     icon: "chrome://mozapps/skin/extensions/category-extensions.svg",
+@@ -190,12 +196,15 @@ const DEFAULT_ACTIONS = {
        controller.browserWindow.top.PlacesCommandHook.showPlacesOrganizer();
      },
    },
@@ -14501,7 +16090,7 @@ index 6405921..0b5470c 100644
    mute: {
      l10nCommands: ["quickactions-cmd-mute"],
      label: "quickactions-mute",
-@@ -297,6 +304,7 @@ const DEFAULT_ACTIONS = {
+@@ -297,6 +306,7 @@ const DEFAULT_ACTIONS = {
      label: "quickactions-translate",
      isUnsupported: () => {
        return !(
@@ -15399,6 +16988,56 @@ index fad4b88..c2747e2 100644
 +    MOZ_SRC_FILES += ["QuickActionsLoaderMessaging.sys.mjs"]
 +
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.urlbar += ["QuickActionsLoaderDefault.sys.mjs"]
+diff --git a/browser/components/urlbar/tests/browser-quickactions/browser_commands.js b/browser/components/urlbar/tests/browser-quickactions/browser_commands.js
+index 95c55bb..504fc66 100644
+--- a/browser/components/urlbar/tests/browser-quickactions/browser_commands.js
++++ b/browser/components/urlbar/tests/browser-quickactions/browser_commands.js
+@@ -7,6 +7,10 @@
+ 
+ "use strict";
+ 
++const { AppConstants } = ChromeUtils.importESModule(
++  "resource://gre/modules/AppConstants.sys.mjs"
++);
++
+ ChromeUtils.defineESModuleGetters(this, {
+   AboutAddonsTestUtils:
+     "resource://testing-common/AboutAddonsTestUtils.sys.mjs",
+@@ -247,6 +251,9 @@ add_task(async function test_pages() {
+     testFun,
+     numTabPress = 1,
+   } of COMMANDS_TESTS) {
++    if (uri === "about:pdf" && !AppConstants.MOZ_PDFJS) {
++      continue;
++    }
+     info(`Testing ${cmd} command is triggered`);
+     let tab = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+ 
+diff --git a/browser/components/urlbar/tests/browser-quickactions/browser_tab_refocus.js b/browser/components/urlbar/tests/browser-quickactions/browser_tab_refocus.js
+index 821c67f..a9c06fd 100644
+--- a/browser/components/urlbar/tests/browser-quickactions/browser_tab_refocus.js
++++ b/browser/components/urlbar/tests/browser-quickactions/browser_tab_refocus.js
+@@ -7,6 +7,10 @@
+ 
+ "use strict";
+ 
++const { AppConstants } = ChromeUtils.importESModule(
++  "resource://gre/modules/AppConstants.sys.mjs"
++);
++
+ requestLongerTimeout(3);
+ 
+ const { AboutAddonsTestUtils } = ChromeUtils.importESModule(
+@@ -67,6 +71,9 @@ add_task(async function test_about_pages() {
+     aboutAddonsCategory,
+     numTabPress = 1,
+   } of testData) {
++    if (uri === "about:pdf" && !AppConstants.MOZ_PDFJS) {
++      continue;
++    }
+     info("Setup initial state");
+     let firstTab = await BrowserTestUtils.openNewForegroundTab(gBrowser);
+     let onLoad = BrowserTestUtils.browserLoaded(
 diff --git a/browser/extensions/moz.build b/browser/extensions/moz.build
 index 780cf23..ab6c50c 100644
 --- a/browser/extensions/moz.build
@@ -15845,7 +17484,7 @@ index 66306f2..1b9754a 100644
 +
 +EXTRA_PP_JS_MODULES += ["BrowserUsageTelemetry.sys.mjs"]
 diff --git a/browser/moz.configure b/browser/moz.configure
-index 8979a2e..f30a251 100644
+index 8979a2e..1cdf7db 100644
 --- a/browser/moz.configure
 +++ b/browser/moz.configure
 @@ -2,12 +2,67 @@
@@ -15900,7 +17539,7 @@ index 8979a2e..f30a251 100644
 +set_config("MOZ_PLACES_LIBRARY", moz_places_library)
 +set_define("MOZ_PLACES_LIBRARY", True, when=moz_places_library)
 +
-+option("--disable-more-from-mozilla", help="Do not build the Mozilla product promotion page")
++option("--disable-more-from-mozilla", help="Do not build Mozilla product promotions")
 +moz_more_from_mozilla = depends("--enable-more-from-mozilla")(lambda value: bool(value))
 +set_config("MOZ_MORE_FROM_MOZILLA", moz_more_from_mozilla)
 +set_define("MOZ_MORE_FROM_MOZILLA", True, when=moz_more_from_mozilla)
@@ -15971,8 +17610,48 @@ index 6ca16f4..9130890 100644
  /* History swipe navigation animation */
  
  #historySwipeAnimationContainer {
+diff --git a/browser/themes/shared/customizableui/panelUI-shared.css b/browser/themes/shared/customizableui/panelUI-shared.css
+index 97ab3ce..581c9d9 100644
+--- a/browser/themes/shared/customizableui/panelUI-shared.css
++++ b/browser/themes/shared/customizableui/panelUI-shared.css
+@@ -1301,19 +1301,23 @@ toolbarbutton[constrain-size="true"][cui-areatype="panel"] > .toolbarbutton-badg
+   margin-inline-end: var(--space-medium);
+ }
+ 
++%ifdef MOZ_MORE_FROM_MOZILLA
+ #PanelUI-fxa-menu-monitor-button {
+   list-style-image: url(chrome://browser/skin/fxa/monitor.svg);
+ }
++%endif
+ 
+ #PanelUI-fxa-menu-relay-button {
+   list-style-image: url(chrome://browser/content/logos/relay-monochrome.svg);
+ }
+ 
++%ifdef MOZ_MORE_FROM_MOZILLA
+ #PanelUI-fxa-menu-vpn-button {
+   list-style-image: url("chrome://browser/skin/preferences/vpn-logo.svg");
+   -moz-context-properties: fill;
+   fill: currentColor;
+ }
++%endif
+ 
+ #PanelUI-fxa-menu-create-profile-button {
+   list-style-image: url("chrome://global/skin/icons/users.svg");
+@@ -1401,9 +1405,11 @@ panelmultiview[mainViewId="PanelUI-fxa"] #PanelUI-remotetabs-syncnow {
+   list-style-image: url(chrome://browser/content/logos/send.svg);
+ }
+ 
++%ifdef MOZ_MORE_FROM_MOZILLA
+ .fxaMonitorLogo {
+   list-style-image: url(chrome://browser/content/logos/monitor.svg);
+ }
++%endif
+ 
+ #PanelUI-remotetabs {
+   --panel-ui-sync-illustration-height: 141px;
 diff --git a/browser/themes/shared/jar.inc.mn b/browser/themes/shared/jar.inc.mn
-index 2ee4fc2..76643ab 100644
+index 2ee4fc2..53cd46e 100644
 --- a/browser/themes/shared/jar.inc.mn
 +++ b/browser/themes/shared/jar.inc.mn
 @@ -16,10 +16,12 @@
@@ -16011,7 +17690,16 @@ index 2ee4fc2..76643ab 100644
    skin/classic/browser/webRTC-indicator.css                    (../shared/webRTC-indicator.css)
    skin/classic/browser/webRTC-menubar-indicator.css            (../shared/webRTC-menubar-indicator.css)
    skin/classic/browser/addons/addon-install-blocked.svg        (../shared/addons/addon-install-blocked.svg)
-@@ -175,17 +181,25 @@
+@@ -89,7 +95,7 @@
+   skin/classic/browser/controlcenter/tracking-protection.svg   (../shared/controlcenter/tracking-protection.svg)
+   skin/classic/browser/controlcenter/hero-message-background.svg   (../shared/controlcenter/hero-message-background.svg)
+   skin/classic/browser/customizableui/customizeMode.css        (../shared/customizableui/customizeMode.css)
+-  skin/classic/browser/customizableui/panelUI-shared.css       (../shared/customizableui/panelUI-shared.css)
++* skin/classic/browser/customizableui/panelUI-shared.css       (../shared/customizableui/panelUI-shared.css)
+ 
+   skin/classic/browser/customizableui/empty-overflow-panel.png     (../shared/customizableui/empty-overflow-panel.png)
+   skin/classic/browser/customizableui/empty-overflow-panel@2x.png  (../shared/customizableui/empty-overflow-panel@2x.png)
+@@ -175,17 +181,27 @@
    skin/classic/browser/preferences/fox-ai.svg                  (../shared/preferences/fox-ai.svg)
    skin/classic/browser/preferences/fxaPairDevice.css           (../shared/preferences/fxaPairDevice.css)
    skin/classic/browser/preferences/ios-menu.svg                (../shared/preferences/ios-menu.svg)
@@ -16029,7 +17717,9 @@ index 2ee4fc2..76643ab 100644
 +#endif
 +#endif
    skin/classic/browser/preferences/search-arrow-indicator.svg  (../shared/preferences/search-arrow-indicator.svg)
++#ifdef MOZ_MORE_FROM_MOZILLA
    skin/classic/browser/preferences/vpn-logo.svg                (../shared/preferences/vpn-logo.svg)
++#endif
    skin/classic/browser/preferences/search.css                  (../shared/preferences/search.css)
    skin/classic/browser/preferences/siteDataSettings.css        (../shared/preferences/siteDataSettings.css)
 +#ifdef MOZ_ML
@@ -16038,7 +17728,7 @@ index 2ee4fc2..76643ab 100644
    skin/classic/browser/fxa/fxa-spinner.svg                     (../shared/fxa/fxa-spinner.svg)
    skin/classic/browser/fxa/sync-illustration.svg               (../shared/fxa/sync-illustration.svg)
    skin/classic/browser/fxa/sync-illustration-issue.svg         (../shared/fxa/sync-illustration-issue.svg)
-@@ -194,9 +208,11 @@
+@@ -194,9 +210,11 @@
    skin/classic/browser/fxa/sync-promo-connectdevice.svg        (../shared/fxa/sync-promo-connectdevice.svg)
    skin/classic/browser/fxa/sync-promo-bookmarks.svg            (../shared/fxa/sync-promo-bookmarks.svg)
    skin/classic/browser/fxa/send-to-device.svg                  (../shared/fxa/send-to-device.svg)
@@ -16050,6 +17740,16 @@ index 2ee4fc2..76643ab 100644
  
    skin/classic/browser/fxa/avatar.svg                          (../shared/fxa/avatar.svg)
    skin/classic/browser/fxa/avatar-color.svg                    (../shared/fxa/avatar-color.svg)
+@@ -207,7 +225,9 @@
+   skin/classic/browser/fxa/circle.svg                          (../shared/fxa/circle.svg)
+   skin/classic/browser/fxa/sync-devices.svg                    (../shared/fxa/sync-devices.svg)
+   skin/classic/browser/fxa/send.svg                            (../shared/fxa/send.svg)
++#ifdef MOZ_MORE_FROM_MOZILLA
+   skin/classic/browser/fxa/monitor.svg                         (../shared/fxa/monitor.svg)
++#endif
+ 
+   skin/classic/browser/add-circle-fill.svg            (../shared/icons/add-circle-fill.svg)
+   skin/classic/browser/back.svg                       (../shared/icons/back.svg)
 diff --git a/browser/themes/shared/preferences/preferences.css b/browser/themes/shared/preferences/preferences.css
 index 4330a6d..2ff7233 100644
 --- a/browser/themes/shared/preferences/preferences.css
@@ -17520,15 +19220,17 @@ index eea27d8..79276fd 100644
    if (mCancelled) {
      return NS_ERROR_FAILURE;
 diff --git a/python/mozbuild/mozbuild/mozinfo.py b/python/mozbuild/mozbuild/mozinfo.py
-index 714067a..28cc934 100644
+index 714067a..cb939cc 100644
 --- a/python/mozbuild/mozbuild/mozinfo.py
 +++ b/python/mozbuild/mozbuild/mozinfo.py
-@@ -78,6 +78,9 @@ def build_dict(config, env=os.environ):
+@@ -78,6 +78,11 @@ def build_dict(config, env=os.environ):
      d["pgo"] = substs.get("MOZ_PGO") == "1"
      d["crashreporter"] = bool(substs.get("MOZ_CRASHREPORTER"))
      d["normandy"] = substs.get("MOZ_NORMANDY") == "1"
 +    d["firefox_relay"] = bool(substs.get("MOZ_FIREFOX_RELAY"))
 +    d["password_manager"] = bool(substs.get("MOZ_PASSWORD_MANAGER"))
++    d["more_from_mozilla"] = bool(substs.get("MOZ_MORE_FROM_MOZILLA"))
++    d["mozilla_accounts"] = bool(substs.get("MOZ_FXA"))
 +    d["password_rules"] = bool(substs.get("MOZ_PASSWORD_RULES"))
      d["datareporting"] = bool(substs.get("MOZ_DATA_REPORTING"))
      d["healthreport"] = substs.get("MOZ_SERVICES_HEALTHREPORT") == "1"
@@ -17719,20 +19421,44 @@ index d65345e..3b39e03 100644
 +if CONFIG["MOZ_FXA"] and CONFIG["MOZ_WIDGET_TOOLKIT"] != "android":
 +    DIRS += ["fxaccounts"]
 diff --git a/services/settings/dumps/main/moz.build b/services/settings/dumps/main/moz.build
-index 2fc8928..1207367 100644
+index 2fc8928..acb02e3 100644
 --- a/services/settings/dumps/main/moz.build
 +++ b/services/settings/dumps/main/moz.build
-@@ -16,6 +16,9 @@ if CONFIG["MOZ_BUILD_APP"] == "browser":
-         "urlbar-persisted-search-terms.json"
-    ]
- 
+@@ -5,16 +5,25 @@
+ if CONFIG["MOZ_BUILD_APP"] == "browser":
+     # These collections are only referenced from browser/
+     FINAL_TARGET_FILES.defaults.settings.main += [
+-        "ai-window-prompts.json",
+         "language-dictionaries.json",
+-        "newtab-section-layouts.json",
+-        "newtab-sections-ordering.json",
+-        "newtab-wallpapers-v2.json",
+         "search-telemetry-v2.json",
+-        "sites-classification.json",
+-        "top-sites.json",
+-        "urlbar-persisted-search-terms.json"
+-   ]
++        "urlbar-persisted-search-terms.json",
++    ]
++
++    if CONFIG["MOZ_ML"]:
++        FINAL_TARGET_FILES.defaults.settings.main += ["ai-window-prompts.json"]
++
++    if CONFIG["MOZ_NEWTAB"]:
++        FINAL_TARGET_FILES.defaults.settings.main += [
++            "newtab-section-layouts.json",
++            "newtab-sections-ordering.json",
++            "newtab-wallpapers-v2.json",
++            "sites-classification.json",
++            "top-sites.json",
++        ]
++
 +    if CONFIG["MOZ_PASSWORD_MANAGER"]:
 +        FINAL_TARGET_FILES.defaults.settings.main += ["websites-with-shared-credential-backends.json"]
-+
+ 
  # These collections are referenced in toolkit/ or other core code, however
  # Android/iOS don't use/want the dumps.
- if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
-@@ -26,7 +29,6 @@ if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
+@@ -26,22 +35,22 @@ if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
          "example.json",
          "hijack-blocklists.json",
          "moz-essential-domain-fallbacks.json",
@@ -17740,23 +19466,30 @@ index 2fc8928..1207367 100644
          "search-config-icons.json",
          "search-config-v2.json",
          "search-config-v3.json",
-@@ -35,12 +37,13 @@ if not CONFIG["MOZ_BUILD_APP"].startswith("mobile/"):
-         "translations-wasm.json",
+         "search-default-override-allowlist.json",
+-        "translations-models.json",
+-        "translations-wasm.json",
          "url-classifier-skip-urls.json",
          "url-parser-default-unknown-schemes-interventions.json",
 -        "websites-with-shared-credential-backends.json",
      ]
  
+-# These collections are referenced in toolkit/ or other core code.
+-FINAL_TARGET_FILES.defaults.settings.main += [
+-    "password-recipes.json",
+-]
++    if CONFIG["MOZ_ML"]:
++        FINAL_TARGET_FILES.defaults.settings.main += [
++            "translations-models.json",
++            "translations-wasm.json",
++        ]
++
 +    if CONFIG["MOZ_PASSWORD_RULES"]:
 +        FINAL_TARGET_FILES.defaults.settings.main += ["password-rules.json"]
-+
- # These collections are referenced in toolkit/ or other core code.
- FINAL_TARGET_FILES.defaults.settings.main += [
--    "password-recipes.json",
- ]
  
  # These search config icons only apply to desktop.
-@@ -141,3 +144,6 @@ if CONFIG["MOZ_BUILD_APP"] == "browser":
+ if CONFIG["MOZ_BUILD_APP"] == "browser":
+@@ -141,3 +150,6 @@ if CONFIG["MOZ_BUILD_APP"] == "browser":
          "search-config-icons/fed4f021-ff3e-942a-010e-afa43fda2136",
          "search-config-icons/fed4f021-ff3e-942a-010e-afa43fda2136.meta.json",
      ]
@@ -21729,10 +23462,18 @@ index 7ceaaa6..a3574e0 100644
 +        "SignUpFormRuleset.sys.mjs",
 +    ]
 diff --git a/toolkit/components/satchel/nsFormFillController.cpp b/toolkit/components/satchel/nsFormFillController.cpp
-index 6031124..68b4d6b 100644
+index 6031124..aa048b9 100644
 --- a/toolkit/components/satchel/nsFormFillController.cpp
 +++ b/toolkit/components/satchel/nsFormFillController.cpp
-@@ -48,6 +48,18 @@ using mozilla::LogLevel;
+@@ -8,6 +8,7 @@
+ #include "mozilla/ErrorResult.h"
+ #include "mozilla/EventListenerManager.h"
+ #include "mozilla/TextControlElement.h"
++#include "mozilla/dom/AutocompleteInfoBinding.h"
+ #include "mozilla/dom/Document.h"
+ #include "mozilla/dom/Element.h"
+ #include "mozilla/dom/Event.h"  // for Event
+@@ -48,6 +49,18 @@ using mozilla::LogLevel;
  
  static mozilla::LazyLogModule sLogger("satchel");
  
@@ -21751,7 +23492,7 @@ index 6031124..68b4d6b 100644
  NS_IMPL_CYCLE_COLLECTION(nsFormFillController, mController, mFocusedPopup,
                           mLastListener, mFocusListeners, mFocusPendingPromise)
  
-@@ -888,7 +900,11 @@ nsresult nsFormFillController::HandleFocus(Element* aElement) {
+@@ -888,7 +901,11 @@ nsresult nsFormFillController::HandleFocus(Element* aElement) {
  
    // If we have not seen a right click yet, just show the popup.
    if (mControlledElement) {
@@ -27913,10 +29654,10 @@ index 4b6ed27..7e93b76 100644
    JSWINDOWACTORS.ColorPicker = {
      parent: {
 diff --git a/toolkit/modules/AppConstants.sys.mjs b/toolkit/modules/AppConstants.sys.mjs
-index 22d75f0..01dcb1b 100644
+index 22d75f0..8e06202 100644
 --- a/toolkit/modules/AppConstants.sys.mjs
 +++ b/toolkit/modules/AppConstants.sys.mjs
-@@ -38,6 +38,56 @@ export var AppConstants = Object.freeze({
+@@ -38,6 +38,63 @@ export var AppConstants = Object.freeze({
  
    MOZ_DEV_EDITION: @MOZ_DEV_EDITION_BOOL@,
  
@@ -27938,6 +29679,13 @@ index 22d75f0..01dcb1b 100644
 +
 +  MOZ_BROWSER_MESSAGING:
 +#ifdef MOZ_BROWSER_MESSAGING
++    true,
++#else
++    false,
++#endif
++
++  MOZ_MORE_FROM_MOZILLA:
++#ifdef MOZ_MORE_FROM_MOZILLA
 +    true,
 +#else
 +    false,
@@ -27973,14 +29721,34 @@ index 22d75f0..01dcb1b 100644
    MOZ_SERVICES_SYNC: @MOZ_SERVICES_SYNC_BOOL@,
  
    MOZ_DATA_REPORTING: @MOZ_DATA_REPORTING_BOOL@,
+diff --git a/toolkit/modules/AsyncPrefs.sys.mjs b/toolkit/modules/AsyncPrefs.sys.mjs
+index f5bd0ad..8618424 100644
+--- a/toolkit/modules/AsyncPrefs.sys.mjs
++++ b/toolkit/modules/AsyncPrefs.sys.mjs
+@@ -13,8 +13,12 @@ const kPrivilegedAboutPrefs = new Set([
+   "testing.allowed-prefs.some-int-pref",
+ 
+   "browser.aboutpdf.promo.dismissed",
++#ifdef MOZ_MORE_FROM_MOZILLA
+   "browser.contentblocking.report.hide_vpn_banner",
++#endif
++#ifdef MOZ_MORE_FROM_MOZILLA
+   "browser.contentblocking.report.show_mobile_app",
++#endif
+   "browser.privatebrowsing.introAnimationShown",
+ ]);
+ 
 diff --git a/toolkit/modules/BrowserUtils.sys.mjs b/toolkit/modules/BrowserUtils.sys.mjs
-index 9de1144..b187f3c 100644
+index 9de1144..4929961 100644
 --- a/toolkit/modules/BrowserUtils.sys.mjs
 +++ b/toolkit/modules/BrowserUtils.sys.mjs
-@@ -932,7 +932,10 @@ export var BrowserUtils = {
+@@ -931,8 +931,13 @@ export var BrowserUtils = {
+    */
    PromoType: {
      DEFAULT: 0, // invalid
++#ifdef MOZ_MORE_FROM_MOZILLA
      VPN: 1,
++#endif
 +#ifdef MOZ_FIREFOX_RELAY
      RELAY: 2,
 +#endif
@@ -27988,9 +29756,13 @@ index 9de1144..b187f3c 100644
      PIN: 4,
    },
  
-@@ -955,7 +958,9 @@ export var BrowserUtils = {
+@@ -953,9 +958,13 @@ export var BrowserUtils = {
+    */
+   shouldShowPromo(promoType) {
      switch (promoType) {
++#ifdef MOZ_MORE_FROM_MOZILLA
        case this.PromoType.VPN:
++#endif
        case this.PromoType.PIN:
 +#ifdef MOZ_FIREFOX_RELAY
        case this.PromoType.RELAY:
@@ -27998,7 +29770,34 @@ index 9de1144..b187f3c 100644
          break;
        default:
          throw new Error("Unknown promo type: ", promoType);
-@@ -1056,6 +1061,7 @@ let PromoInfo = {
+@@ -1004,9 +1013,12 @@ export var BrowserUtils = {
+   /**
+    * @deprecated in favor of shouldShowPromo
+    */
++#ifdef MOZ_MORE_FROM_MOZILLA
+   shouldShowVPNPromo() {
+     return this.shouldShowPromo(this.PromoType.VPN);
+   },
++#endif
++
+ 
+   // Return true if Send to Device emails are supported for user's locale
+   sendToDeviceEmailsSupported() {
+@@ -1021,6 +1033,7 @@ export var BrowserUtils = {
+  * getters for specified string set preferences.
+  */
+ let PromoInfo = {
++#ifdef MOZ_MORE_FROM_MOZILLA
+   [BrowserUtils.PromoType.VPN]: {
+     enabledPref: "browser.vpn_promo.enabled",
+     lazyStringSetPrefs: {
+@@ -1051,11 +1064,13 @@ let PromoInfo = {
+       "tr",
+     ],
+   },
++#endif
+   [BrowserUtils.PromoType.PIN]: {
+     enabledPref: "browser.promo.pin.enabled",
      lazyStringSetPrefs: {},
      illegalRegions: [],
    },
@@ -28006,7 +29805,7 @@ index 9de1144..b187f3c 100644
    [BrowserUtils.PromoType.RELAY]: {
      enabledPref: "browser.promo.relay.enabled",
      lazyStringSetPrefs: {},
-@@ -1074,6 +1080,8 @@ let PromoInfo = {
+@@ -1074,6 +1089,8 @@ let PromoInfo = {
          "identity.sync.tokenserver.uri",
        ].every(pref => !Services.prefs.prefHasUserValue(pref)),
    },
@@ -28016,19 +29815,139 @@ index 9de1144..b187f3c 100644
  
  /*
 diff --git a/toolkit/modules/RemotePageAccessManager.sys.mjs b/toolkit/modules/RemotePageAccessManager.sys.mjs
-index ceb8c7a..748150d 100644
+index ceb8c7a..cf91cf8 100644
 --- a/toolkit/modules/RemotePageAccessManager.sys.mjs
 +++ b/toolkit/modules/RemotePageAccessManager.sys.mjs
-@@ -239,7 +239,9 @@ export let RemotePageAccessManager = {
+@@ -85,6 +85,7 @@ export let RemotePageAccessManager = {
+     "about:certificate": {
+       RPMSendQuery: ["getCertificates"],
+     },
++#ifdef MOZ_PDFJS
+     "about:pdf": {
+       RPMAddMessageListener: ["PDF:HideFeaturesNotification"],
+       RPMCanSetDefaultPDFHandler: ["*"],
+@@ -95,6 +96,7 @@ export let RemotePageAccessManager = {
+       RPMSetDefaultPDFHandler: ["*"],
+       RPMSetPref: ["browser.aboutpdf.promo.dismissed"],
+     },
++#endif
+     "about:keyboard": {
+       RPMAddMessageListener: ["CustomKeys:CapturedKey"],
+       RPMGetFormatURLPref: ["app.support.baseURL"],
+@@ -235,28 +237,50 @@ export let RemotePageAccessManager = {
+         "OpenContentBlockingPreferences",
+         "OpenAboutLogins",
+         "OpenSyncPreferences",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "ClearMonitorCache",
++#endif
          "RecordEntryPoint",
        ],
        RPMSendQuery: [
 +#ifdef MOZ_PASSWORD_MANAGER
          "FetchUserLoginsData",
 +#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
          "FetchMonitorData",
++#endif
          "FetchContentBlockingEvents",
          "FetchMobileDeviceConnected",
+         "FetchEntryPoint",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "FetchVPNSubStatus",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "FetchShowVPNCard",
++#endif
+         "FetchPrivacyMetrics",
+       ],
+       RPMAddMessageListener: ["*"],
+       RPMRemoveMessageListener: ["*"],
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+       RPMSetPref: [
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
+         "browser.contentblocking.report.show_mobile_app",
++#endif
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.hide_vpn_banner",
++#endif
++#endif
+       ],
++#endif
+       RPMGetBoolPref: [
+         "browser.contentblocking.report.lockwise.enabled",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.monitor.enabled",
++#endif
+         "privacy.fingerprintingProtection",
+         "privacy.socialtracking.block_cookies.enabled",
+         "browser.contentblocking.report.privacy_metrics.enabled",
+@@ -265,30 +289,62 @@ export let RemotePageAccessManager = {
+         "privacy.trackingprotection.harmfuladdon.enabled",
+         "privacy.trackingprotection.enabled",
+         "privacy.trackingprotection.socialtracking.enabled",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
+         "browser.contentblocking.report.show_mobile_app",
++#endif
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.hide_vpn_banner",
++#endif
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.vpn_promo.enabled",
++#endif
+       ],
+       RPMGetStringPref: [
+         "browser.contentblocking.category",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.monitor.url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.monitor.sign_in_url",
++#endif
+         "browser.contentblocking.report.manage_devices.url",
+         "browser.contentblocking.report.lockwise.mobile-android.url",
+         "browser.contentblocking.report.lockwise.mobile-ios.url",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
+         "browser.contentblocking.report.mobile-ios.url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA) && defined(MOZ_PASSWORD_MANAGER)
+         "browser.contentblocking.report.mobile-android.url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.vpn.url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.vpn-promo.url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.vpn-android.url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.vpn-ios.url",
++#endif
+       ],
+       RPMGetIntPref: ["network.cookie.cookieBehavior"],
+       RPMGetFormatURLPref: [
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.monitor.how_it_works.url",
++#endif
+         "browser.contentblocking.report.lockwise.how_it_works.url",
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.monitor.preferences_url",
++#endif
++#if defined(MOZ_MORE_FROM_MOZILLA) && defined(MOZ_FXA)
+         "browser.contentblocking.report.monitor.home_page_url",
++#endif
+         "browser.contentblocking.report.social.url",
+         "browser.contentblocking.report.cookie.url",
+         "browser.contentblocking.report.tracker.url",
 diff --git a/toolkit/modules/Troubleshoot.sys.mjs b/toolkit/modules/Troubleshoot.sys.mjs
 index 1105ca1..8bcd08f 100644
 --- a/toolkit/modules/Troubleshoot.sys.mjs
@@ -28089,24 +30008,24 @@ index 2fd575c..4bb1bc4 100644
 +  content/global/ml/StopWords.sys.mjs (../components/ml/content/nlp/StopWords.sys.mjs)
 +#endif
 diff --git a/toolkit/modules/moz.build b/toolkit/modules/moz.build
-index 399188a..7d73cd0 100644
+index 399188a..13c0485 100644
 --- a/toolkit/modules/moz.build
 +++ b/toolkit/modules/moz.build
-@@ -150,13 +150,11 @@ with Files("docs/**"):
+@@ -150,13 +150,10 @@ with Files("docs/**"):
  
  EXTRA_JS_MODULES += [
      "AboutPagesUtils.sys.mjs",
 -    "ActorManagerParent.sys.mjs",
      "AppMenuNotifications.sys.mjs",
      "AppServicesTracing.sys.mjs",
-     "AsyncPrefs.sys.mjs",
+-    "AsyncPrefs.sys.mjs",
      "BinarySearch.sys.mjs",
      "BrowserTelemetryUtils.sys.mjs",
 -    "BrowserUtils.sys.mjs",
      "CanonicalJSON.sys.mjs",
      "CertUtils.sys.mjs",
      "Color.sys.mjs",
-@@ -202,7 +200,6 @@ EXTRA_JS_MODULES += [
+@@ -202,7 +199,6 @@ EXTRA_JS_MODULES += [
      "ProfileAge.sys.mjs",
      "ProfileKekPassword.sys.mjs",
      "Region.sys.mjs",
@@ -28114,7 +30033,7 @@ index 399188a..7d73cd0 100644
      "ResetProfile.sys.mjs",
      "RustSharedRemoteSettingsService.sys.mjs",
      "SelectionUtils.sys.mjs",
-@@ -211,7 +208,6 @@ EXTRA_JS_MODULES += [
+@@ -211,7 +207,6 @@ EXTRA_JS_MODULES += [
      "Sqlite.sys.mjs",
      "SubDialog.sys.mjs",
      "Timer.sys.mjs",
@@ -28122,7 +30041,7 @@ index 399188a..7d73cd0 100644
      "UpdateUtils.sys.mjs",
      "URLKeywordAnalyzer.sys.mjs",
      "URLKeywordStopWords.sys.mjs",
-@@ -219,6 +215,10 @@ EXTRA_JS_MODULES += [
+@@ -219,6 +214,10 @@ EXTRA_JS_MODULES += [
      "WebChannel.sys.mjs",
  ]
  
@@ -28133,7 +30052,7 @@ index 399188a..7d73cd0 100644
  MOZ_SRC_FILES += [
      "ColorPickerPanel.sys.mjs",
      "DateTimePickerPanel.sys.mjs",
-@@ -246,7 +246,8 @@ EXTRA_JS_MODULES.sessionstore += [
+@@ -246,7 +245,8 @@ EXTRA_JS_MODULES.sessionstore += [
      "sessionstore/SessionStoreHelper.sys.mjs",
  ]
  
@@ -28143,7 +30062,7 @@ index 399188a..7d73cd0 100644
  
  if CONFIG["MOZ_WIDGET_TOOLKIT"] in ("windows", "gtk", "cocoa"):
      DEFINES["HAVE_SHELL_SERVICE_BOOL"] = "true"
-@@ -254,7 +255,9 @@ else:
+@@ -254,7 +254,9 @@ else:
      DEFINES["HAVE_SHELL_SERVICE_BOOL"] = "false"
  
  EXTRA_PP_JS_MODULES += [
@@ -28153,7 +30072,7 @@ index 399188a..7d73cd0 100644
  ]
  # `AppConstants.sys.mjs` does `#include @TOPOBJDIR@/source-repo.h` and
  # `#include @TOPOBJDIR@/buildid.h`. The preprocessor opens those at
-@@ -331,6 +334,15 @@ for var in (
+@@ -331,6 +333,15 @@ for var in (
      "MOZILLA_OFFICIAL",
      "MOZ_OFFICIAL_BRANDING",
      "MOZ_DEV_EDITION",
@@ -28169,10 +30088,25 @@ index 399188a..7d73cd0 100644
      "MOZ_SERVICES_SYNC",
      "MOZ_DATA_REPORTING",
      "MOZ_SANDBOX",
+@@ -384,3 +395,5 @@ MOZ_SRC_FILES += [
+     "PrefUtils.sys.mjs",
+     "WebAuthnPromptHelper.sys.mjs",
+ ]
++
++EXTRA_PP_JS_MODULES += ["AsyncPrefs.sys.mjs"]
 diff --git a/toolkit/modules/tests/xpcshell/test_BrowserUtils.js b/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
-index 6c2e747..14214e9 100644
+index 6c2e747..7db6383 100644
 --- a/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
 +++ b/toolkit/modules/tests/xpcshell/test_BrowserUtils.js
+@@ -51,7 +51,7 @@ async function setupEnterprisePolicy() {
+   });
+ }
+ 
+-add_task(async function test_shouldShowVPNPromo() {
++add_task({ skip_if: () => !AppConstants.MOZ_MORE_FROM_MOZILLA }, async function test_shouldShowVPNPromo() {
+   function setPromoEnabled(enabled) {
+     Services.prefs.setBoolPref("browser.vpn_promo.enabled", enabled);
+   }
 @@ -154,7 +154,7 @@ add_task(async function test_shouldShowPinPromo() {
    Services.prefs.clearUserBranch("browser.promo.pin");
  });
