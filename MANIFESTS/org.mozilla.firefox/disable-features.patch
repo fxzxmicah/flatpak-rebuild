@@ -21224,7 +21224,7 @@ index 18fa72c..2957d67 100644
 +
 +OBJDIR_PP_FILES["dist/bin/moz-src"].toolkit.components.pictureinpicture += ["PictureInPicture.sys.mjs"]
 diff --git a/toolkit/components/places/components.conf b/toolkit/components/places/components.conf
-index 3f41d42..9588b53 100644
+index 3f41d42..3812e6d 100644
 --- a/toolkit/components/places/components.conf
 +++ b/toolkit/components/places/components.conf
 @@ -102,13 +102,6 @@ Classes = [
@@ -21246,7 +21246,7 @@ index 3f41d42..9588b53 100644
      },
  ]
 +
-+if buildconfig.substs['MOZ_SERVICES_SYNC']:
++if buildconfig.substs.get('MOZ_SERVICES_SYNC'):
 +    Classes += [
 +        {
 +            'cid': '{7d47b41d-7cc5-4882-b293-d8f3f3b48b46}',
@@ -28191,7 +28191,7 @@ index 6c2e747..14214e9 100644
    // Some test suites, specifically android, don't have this setup properly -- so we add it manually
    if (!Preferences.get("services.sync.engine.tabs.filteredSchemes")) {
 diff --git a/toolkit/moz.configure b/toolkit/moz.configure
-index ad629b0..a134cbe 100644
+index ad629b0..27b44f0 100644
 --- a/toolkit/moz.configure
 +++ b/toolkit/moz.configure
 @@ -2,6 +2,57 @@
@@ -28274,7 +28274,20 @@ index ad629b0..a134cbe 100644
  
  
  @depends(toolkit)
-@@ -4602,7 +4653,7 @@ def onnxruntime_task_name(target):
+@@ -1179,7 +1230,11 @@ project_flag(
+     set_as_define=True,
+ )
+ 
+-project_flag("MOZ_SERVICES_SYNC", help="Build Sync Services if required")
++project_flag(
++    "MOZ_SERVICES_SYNC",
++    help="Build Sync Services if required",
++    set_as_define=True,
++)
+ 
+ project_flag(
+     "MOZ_GECKOVIEW_HISTORY",
+@@ -4602,7 +4657,7 @@ def onnxruntime_task_name(target):
      return f"onnxruntime-{target}"
  
  
@@ -28283,7 +28296,7 @@ index ad629b0..a134cbe 100644
      option(
          "--with-onnx-runtime",
          nargs="?",
-@@ -4650,7 +4701,7 @@ with only_when(~artifact_builds):
+@@ -4650,7 +4705,7 @@ with only_when(~artifact_builds):
      set_config("ONNX_RUNTIME", onnx_runtime_path)
      set_define("ONNX_RUNTIME", onnx_runtime_path)
  
