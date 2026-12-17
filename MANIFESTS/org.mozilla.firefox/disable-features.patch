@@ -9261,7 +9261,7 @@ index 74fd58c..61a0e5a 100644
 +support-files = ["file_downstream_form.html"]
 diff --git a/browser/components/preferences/tests/browser_downstream_features.js b/browser/components/preferences/tests/browser_downstream_features.js
 new file mode 100644
-index 0000000..1b70c09
+index 0000000..66ab8ec
 --- /dev/null
 +++ b/browser/components/preferences/tests/browser_downstream_features.js
 @@ -0,0 +1,335 @@
@@ -9281,7 +9281,6 @@ index 0000000..1b70c09
 +    for (const id of [
 +      "category-sync",
 +      "category-ai-features",
-+      "category-experimental",
 +      "category-more-from-mozilla",
 +      "category-passwords-autofill",
 +    ]) {
@@ -9290,6 +9289,7 @@ index 0000000..1b70c09
 +    ok(!doc.getElementById("category-general").hidden);
 +    ok(doc.getElementById("category-privacy"));
 +    ok(doc.getElementById("category-languages"));
++    ok(doc.getElementById("category-experimental"), "Firefox Labs remains available");
 +    const findPane = name => Array.from(doc.querySelectorAll("setting-pane"))
 +      .find(pane => pane.name === name);
 +    const general = findPane("paneGeneral");
@@ -11763,10 +11763,10 @@ index 728c6b1..725359a 100644
 +OBJDIR_PP_FILES["dist/bin/moz-src"].browser.components.tabbrowser += ["Tabbrowser.sys.mjs"]
 diff --git a/browser/components/tests/unit/test_downstream_features.js b/browser/components/tests/unit/test_downstream_features.js
 new file mode 100644
-index 0000000..fc11957
+index 0000000..0c911d6
 --- /dev/null
 +++ b/browser/components/tests/unit/test_downstream_features.js
-@@ -0,0 +1,455 @@
+@@ -0,0 +1,458 @@
 +/* Any copyright is dedicated to the Public Domain.
 +   http://creativecommons.org/publicdomain/zero/1.0/ */
 +
@@ -11844,6 +11844,10 @@ index 0000000..fc11957
 +    "resource:///modules/AboutNewTabRedirector.sys.mjs",
 +    "moz-src:///browser/components/newtab/AboutNewTabComponents.sys.mjs",
 +    "resource://gre/modules/FxAccounts.sys.mjs",
++    "resource://gre/modules/FirefoxRelay.sys.mjs",
++    "resource://gre/modules/FirefoxRelayUtils.sys.mjs",
++    "resource://gre/modules/FormScenarios.sys.mjs",
++    "resource://gre/modules/SignUpFormRuleset.sys.mjs",
 +    "resource://services-sync/main.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustAdsClient.sys.mjs",
 +    "moz-src:///toolkit/components/uniffi-bindgen-gecko-js/components/generated/RustTabs.sys.mjs",
@@ -12095,7 +12099,6 @@ index 0000000..fc11957
 +  );
 +  for (const type of [
 +    BrowserUtils.PromoType.VPN,
-+    BrowserUtils.PromoType.RELAY,
 +    BrowserUtils.PromoType.PIN,
 +  ]) {
 +    Assert.equal(BrowserUtils.shouldShowPromo(type), false);
